@@ -134,6 +134,36 @@
       </div>
     </section>
 
+    <section class="challenge" id="challenge" aria-labelledby="challenge-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <h2 id="challenge-title" data-ch-title>The Pipeline Challenge</h2>
+          <p data-ch-sub>The strongest networks are built by the people who contribute to them.</p>
+        </div>
+
+        <div class="ch-card reveal">
+          <div class="ch-toggle" role="group" aria-label="Rank communities by" data-ch-toggle hidden>
+            <button type="button" data-view="total" aria-pressed="true">Total karma</button>
+            <button type="button" data-view="per" aria-pressed="false">Karma per contributor</button>
+          </div>
+
+          <p class="ch-status" data-ch-status role="status" aria-live="polite">Loading the leaderboard…</p>
+          <button type="button" class="ch-retry" data-ch-retry hidden>Try again</button>
+          <ol class="ch-list" data-ch-list aria-label="Community leaderboard"></ol>
+          <p class="ch-warming" data-ch-warming hidden></p>
+
+          <details class="ch-how" data-ch-how>
+            <summary><span>How does karma work?</span></summary>
+            <div class="ch-how-body">
+              <p data-ch-how-body></p>
+              <ul class="ch-points" data-ch-points></ul>
+              <p class="ch-note" data-ch-how-note></p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <section class="closing" id="join">
       <div class="wrap narrow">
         <h2 class="reveal">Be first in the pipeline.</h2>
@@ -161,6 +191,8 @@
   </footer>
 
   <script src="config.js"></script>
+  <script src="challenge-config.js"></script>
   <script src="main.js"></script>
+  <script src="challenge.js"></script>
 </body>
 </html>
