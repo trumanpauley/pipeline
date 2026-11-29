@@ -38,12 +38,15 @@ const FRIENDLY: Record<string, string> = {
   invalid_metric: 'Choose one of the listed ranking metrics.',
 };
 function errorText(e: unknown): string {
-  const m = (e as Error)?.message ?? String(e);
+  // ApiError hides the server's own text behind a generic message and keeps it in `code`.
+  const code = (e as { code?: unknown })?.code;
+  const raw = typeof code === 'string' ? code : '';
+  const m = `${raw} ${(e as Error)?.message ?? String(e)}`.trim();
   for (const k of Object.keys(FRIENDLY)) if (m.includes(k)) return FRIENDLY[k];
   if (/could not find the function|does not exist|schema cache/i.test(m)) {
     return 'Group Competition isn’t installed in this database yet. Run migration 022_group_competition.sql on the development project.';
   }
-  return m;
+  return raw && raw !== (e as Error)?.message ? `${(e as Error)?.message} (${raw})` : m;
 }
 
 const WARNING_TEXT = (w: string): string => {
