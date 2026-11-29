@@ -98,7 +98,7 @@ export function CompletionOverlay({
             </p>
             <p className="completion-thanks fade-up" style={{ animationDelay: '.3s' }}>{thankYou(exp)}</p>
 
-            <KarmaAcknowledgement state={state} delay={0.45} />
+            <KarmaAcknowledgement state={state} delay={0.45} variant="completion" />
 
             <div className="completion-pipeline fade-up" style={{ animationDelay: '.65s' }}>
               <h1 className="display small">Your network already exists.<br />Find where it leads.</h1>

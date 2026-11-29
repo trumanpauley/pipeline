@@ -12,6 +12,17 @@ A small card on the completion screen: "You've strengthened your Pipeline. +N Ka
   refreshing the screen cannot change anyone's karma. If anything is missing, the card simply isn't shown.
 - No database, policy, weight or existing question/referral/waitlist change.
 
+## Earned vs. still to earn (display only)
+- **Before finishing** (home screen): a pending card, "+10 Karma to earn: send two links to earn it for the <community> Pipeline".
+  It is never worded as earned, because nothing is credited until the second link is sent.
+- **After finishing** (home screen and completion screen): "+N Karma Earned" with a count-up, a check and a soft green glow (plays once
+  each time the card appears, skipped under reduced motion), then "You've added karma to the <community> Pipeline."
+- **More karma to earn** (dashed, lighter): rows come from the real weights and only appear when they apply: the extra questions
+  (+5, only if offered for that variant and not yet answered), each opened invitation (+2, until the cap of 10), and a friend who
+  completes it (+15). Nothing says "ABC".
+- **Rank link** ("How does your Pipeline rank?"): a quiet text link on the home screen, a secondary button on the completion screen.
+  Opens in a new tab.
+
 ## How the number is worked out (src/lib/karma.ts)
 | Action | Points | From |
 |---|---|---|
