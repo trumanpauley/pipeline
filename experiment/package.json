@@ -14,7 +14,8 @@
     "test:mobile": "node test/mobile.mjs",
     "test:abc-v2": "node test/abc-v2.mjs",
     "demo": "node test/demo.mjs",
-    "test:pipeline-challenge": "node test/pipeline-challenge.mjs"
+    "test:pipeline-challenge": "node test/pipeline-challenge.mjs",
+    "test:karma-ack": "node test/karma-ack.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

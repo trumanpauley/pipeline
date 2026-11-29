@@ -13,6 +13,7 @@ import { Tree, type TreeNode } from '../components/Tree';
 import { WaitlistOverlay } from '../components/Waitlist';
 import { CommunityOverlay } from '../components/Community';
 import { CompletionOverlay } from '../components/Completion';
+import { KarmaAcknowledgement, KarmaProgressCard } from '../components/KarmaAcknowledgement';
 import { AbcFlow } from '../components/Abc';
 import { AbcV2Flow } from '../components/AbcV2';
 import { SaveNetworkOverlay } from '../components/SaveNetwork';
@@ -288,6 +289,9 @@ function Home({ session }: { session: Session }) {
           </p>
         )}
       </section>
+
+      <KarmaProgressCard state={state} />
+      {level >= 2 && <KarmaAcknowledgement state={state} delay={0.2} />}
 
       {abcDue && !abc && !abcV2 && (
         <button className="early-card abc-card fade-up" onClick={() => void openAbc()}>
