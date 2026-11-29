@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { abcModeOf, adminErrorText, api, inviteUrl, shareText, type AbcMode, type AbcNameMode, type AbcV2Question, type AbcV2Scenario, type AdminAbcV2Stats, type IntermediaryType, type AbcState, type AdminAbcStats, type AdminAccountStats, type AdminCommunityStats, type AdminMethodStats, type AdminFeedbackList, type AdminLaunchAnalytics, type AdminOverview, type AdminWaitlistOverview, type Ratio, REFERRAL_KIND_LABEL, type Experiment, type ExperimentDetail, type ExperimentInfo } from '../lib/api';
 import { AbcFlow } from '../components/Abc';
@@ -29,6 +29,9 @@ const METHOD_COLOR: Record<string, string> = {
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
 const secs = (ms: number | null) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`);
+
+// Loaded only when an admin opens the tab, so participants never download it.
+const CompetitionTab = lazy(() => import('./AdminCompetition').then((m) => ({ default: m.CompetitionTab })));
 
 export function AdminPage({ session }: { session: Session | null }) {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -104,7 +107,7 @@ export function AdminPage({ session }: { session: Session | null }) {
 
   const t = data.totals;
   const group = groups.find((g) => g.id === tab) ?? null;
-  const special = tab === 'waitlist' || tab === 'feedback';
+  const special = tab === 'waitlist' || tab === 'feedback' || tab === 'competition';
   const inv = data.invitations;
 
   return (
@@ -130,6 +133,9 @@ export function AdminPage({ session }: { session: Session | null }) {
         <button role="tab" aria-selected={tab === 'feedback'} className={`chip ${tab === 'feedback' ? 'is-active' : ''}`} onClick={() => setTab('feedback')}>
           Feedback
         </button>
+        <button role="tab" aria-selected={tab === 'competition'} className={`chip ${tab === 'competition' ? 'is-active' : ''}`} onClick={() => setTab('competition')}>
+          Group Competition
+        </button>
         {groups.map((g) => (
           <button key={g.id} role="tab" aria-selected={group?.id === g.id} className={`chip ${group?.id === g.id ? 'is-active' : ''}`} onClick={() => setTab(g.id)}>
             {g.name}{g.is_test ? ' · test' : ''}
@@ -144,6 +150,8 @@ export function AdminPage({ session }: { session: Session | null }) {
         </>
       ) : tab === 'feedback' ? (
         <FeedbackPanel groups={groups} refreshKey={version} />
+      ) : tab === 'competition' ? (
+        <Suspense fallback={<Loading />}><CompetitionTab refreshKey={version} /></Suspense>
       ) : group ? (
         <>
           <LaunchPanel experimentId={group.id} refreshKey={version} waitlistTotal={null} />

@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { appUrl } from './router';
 import type { MethodKey } from '../config/experiment';
+import type { CompetitionPayload } from './competition';
 
 export type InvitationStatus = 'created' | 'opened' | 'accepted' | 'duplicate' | 'revoked';
 
@@ -359,6 +360,8 @@ export interface OpenResult {
   already_participant?: boolean;
   /** A broadcast link (one link for a whole group chat): sign in before answering (migration 021). */
   reusable?: boolean;
+  /** Only present for people in the competition condition of a group that shows the leaderboard here (migration 022). */
+  competition?: CompetitionPayload;
 }
 
 export interface MyInvitation {
@@ -401,6 +404,8 @@ export interface MyState {
   /** Every experiment this person is in (same account). */
   experiments?: { id: string; name: string; current: boolean }[];
   abc?: { eligible: boolean; completed: boolean; version?: AbcVersion };
+  /** Only present for people in the competition condition of a group that shows the leaderboard on completion (migration 022). */
+  competition?: CompetitionPayload;
   feedback_question?: string;
   reveals?: { title: string }[];
   invitations?: MyInvitation[];

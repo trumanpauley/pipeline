@@ -10,6 +10,7 @@ import { BRAND, COPY } from '../config/experiment';
 import { Classifier } from '../components/Classifier';
 import { COMFORT_QUESTION, ClosenessMeter, PRIVATE_NOTE, ScaleQuestion } from '../components/Relationship';
 import { LandingIntro } from '../components/LandingIntro';
+import { GroupLeaderboard } from '../components/GroupLeaderboard';
 import { JoinForm, type Eligibility, type JoinFormState, type JoinMode, type JoinSubmit } from '../components/JoinForm';
 import { DemoLinks } from './HomePage';
 import { Button, Constellation, Loading, Screen } from '../components/ui';
@@ -285,6 +286,9 @@ export function InvitePage({ token, session }: { token: string; session: Session
           senderName={info?.sender_name ?? null}
           experiment={info?.experiment ?? null}
           onEnter={() => void enter()}
+          slot={info?.competition?.placement === 'invite'
+            ? <GroupLeaderboard board={info.competition.board} variant="compact" token={token} />
+            : undefined}
         />
       </Screen>
     );

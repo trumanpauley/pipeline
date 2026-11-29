@@ -860,3 +860,54 @@ a.early-card { text-decoration: none; }
 .abc-v2-groups { display: grid; gap: 12px; }
 .abc-v2-group { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
 .abc-v2-group .link { justify-self: start; padding: 0; }
+
+/* ---------- group competition (migration 022) ---------- */
+/* Only rendered for people in the competition condition; control never gets this markup. */
+.gc { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.gc-compact { padding: 14px 16px; gap: 12px; }
+.gc-head { display: flex; flex-direction: column; gap: 4px; }
+.gc-title { margin: 0; font-size: 17px; font-weight: 620; letter-spacing: -0.01em; }
+.gc-compact .gc-title { font-size: 15px; }
+.gc-sub { margin: 0; font-size: 15px; color: var(--text-2); }
+.gc-caption { margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); font-weight: 560; }
+.gc-sample { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 650; color: var(--bg); background: var(--warm); border-radius: 999px; padding: 2px 8px; }
+.gc-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.gc-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; align-items: baseline; }
+.gc-rank { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; }
+.gc-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-2); }
+.gc-you { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 620; letter-spacing: 0.02em; color: var(--accent-ink); background: var(--accent); vertical-align: 1px; }
+.gc-val { font-size: 15px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.gc-bar { grid-column: 2 / 4; display: block; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.gc-fill { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 0.9s var(--ease); }
+.gc-row.is-mine .gc-name, .gc-row.is-mine .gc-val { color: var(--text); }
+.gc-row.is-mine .gc-name { font-weight: 600; }
+.gc-row.is-mine .gc-fill { background: var(--accent); }
+.gc-detail { grid-column: 2 / 4; font-size: 12px; color: var(--text-3); }
+.gc-line { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-2); }
+.gc-foot { margin: 0; font-size: 13px; color: var(--text-3); }
+.landing-slot { width: 100%; opacity: 0; transform: translateY(6px); transition: opacity 0.5s var(--ease), transform 0.5s var(--ease); }
+.landing-slot.is-shown { opacity: 1; transform: none; }
+.completion-gc { width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .gc-fill { transition: none; }
+  .landing-slot { transition: none; }
+}
+
+/* ---------- group competition: admin ---------- */
+.gc-admin-list { display: flex; flex-direction: column; gap: 12px; }
+.gc-group { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.gc-group.is-on { border-color: var(--line-strong); }
+.gc-group-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.gc-group-head h3 { margin: 0; font-size: 16px; font-weight: 620; }
+.gc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gc-warn { margin: 0; font-size: 14px; color: var(--warm); }
+.gc-ok { margin: 0; font-size: 14px; color: var(--good); }
+.gc-preview-wrap { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.gc-phone { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--line-strong); border-radius: 28px; background: var(--bg); }
+.gc-phone-note { margin: 0; text-align: center; font-size: 12px; color: var(--text-3); }
+.gc-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; align-items: end; }
+.gc-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.gc-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gc-pos { color: var(--good); }
+.gc-neg { color: var(--danger); }
+.gc-faint { color: var(--text-3); }

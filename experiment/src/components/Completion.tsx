@@ -3,6 +3,7 @@ import { api, type ExperimentInfo, type MyAccount, type MyState } from '../lib/a
 import { LANDING_LINK } from '../config/experiment';
 import { isEmail } from './EmailAuth';
 import { InviteSheet } from './Invitations';
+import { GroupLeaderboard } from './GroupLeaderboard';
 import { Button, Check, ErrorText } from './ui';
 
 const RESEARCH_TEXT = 'I’m interested in participating in future Pipeline experiments.';
@@ -103,6 +104,12 @@ export function CompletionOverlay({
                 We’re building Pipeline to help people discover and navigate the networks they already belong to.
               </p>
             </div>
+
+            {state?.competition?.placement === 'completion' && (
+              <div className="completion-gc fade-up" style={{ animationDelay: '.52s' }}>
+                <GroupLeaderboard board={state.competition.board} variant="full" />
+              </div>
+            )}
 
             <div className="stack fade-up" style={{ animationDelay: '.6s' }}>
               <a className="btn btn-primary" href={LANDING_LINK} rel="noopener">Explore Pipeline</a>

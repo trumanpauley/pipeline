@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY } from '../config/experiment';
 import type { ExperimentInfo } from '../lib/api';
 import { Button } from './ui';
@@ -104,7 +104,7 @@ function Typewriter({
 }
 
 /** The invitation landing: inviter's name, a typed line, then the way in. */
-export function LandingIntro({ senderName, onEnter, experiment }: { senderName: string | null; onEnter: () => void; experiment?: ExperimentInfo | null }) {
+export function LandingIntro({ senderName, onEnter, experiment, slot }: { senderName: string | null; onEnter: () => void; experiment?: ExperimentInfo | null; slot?: ReactNode }) {
   const firstName = senderName?.trim().split(/\s+/)[0] || null;
   // Community experiments lead with the community, not with Pipeline.
   const community = experiment?.community_name?.trim() || null;
@@ -183,6 +183,8 @@ export function LandingIntro({ senderName, onEnter, experiment }: { senderName: 
           onDone={() => setBodyDone(true)}
         />
       </div>
+      {/* Optional extra (the compact group leaderboard); fades in with the button. Nothing is rendered without it. */}
+      {slot && <div className={`landing-slot ${showButton ? 'is-shown' : ''}`}>{slot}</div>}
       <div className="landing-actions">
         {/* Always in the DOM and clickable, so nobody has to wait for the animation. */}
         <div className={`landing-cta ${showButton ? 'is-shown' : ''}`} onFocus={skip}>
