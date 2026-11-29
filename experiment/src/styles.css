@@ -860,3 +860,21 @@ a.early-card { text-decoration: none; }
 .abc-v2-groups { display: grid; gap: 12px; }
 .abc-v2-group { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
 .abc-v2-group .link { justify-self: start; padding: 0; }
+
+/* ---------- karma acknowledgment (end of the experiment) ---------- */
+.karma-ack {
+  position: relative; display: grid; justify-items: center; gap: 6px; text-align: center;
+  padding: 26px 20px 22px; border: 1px solid var(--line); border-radius: 20px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(138, 180, 255, 0.13), transparent 62%), var(--surface);
+}
+.karma-title { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: 0.01em; color: var(--text-2); }
+.karma-score { margin: 4px 0 2px; display: flex; align-items: baseline; justify-content: center; gap: 8px; line-height: 1; }
+.karma-num {
+  font-size: clamp(3.4rem, 17vw, 4.6rem); font-weight: 600; letter-spacing: -0.045em; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #fff, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.karma-unit { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+.karma-line { margin: 6px 0 0; font-size: 16px; line-height: 1.45; color: var(--text); }
+.karma-line strong { font-weight: 600; }
+.karma-sub { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); max-width: 28em; }
+.karma-link { margin-top: 14px; width: 100%; }

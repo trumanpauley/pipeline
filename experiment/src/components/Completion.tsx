@@ -4,6 +4,7 @@ import { LANDING_LINK } from '../config/experiment';
 import { isEmail } from './EmailAuth';
 import { InviteSheet } from './Invitations';
 import { Button, Check, ErrorText } from './ui';
+import { KarmaAcknowledgement } from './KarmaAcknowledgement';
 
 const RESEARCH_TEXT = 'I’m interested in participating in future Pipeline experiments.';
 const PRIVACY =
@@ -97,14 +98,16 @@ export function CompletionOverlay({
             </p>
             <p className="completion-thanks fade-up" style={{ animationDelay: '.3s' }}>{thankYou(exp)}</p>
 
-            <div className="completion-pipeline fade-up" style={{ animationDelay: '.45s' }}>
+            <KarmaAcknowledgement state={state} delay={0.45} />
+
+            <div className="completion-pipeline fade-up" style={{ animationDelay: '.65s' }}>
               <h1 className="display small">Your network already exists.<br />Find where it leads.</h1>
               <p className="muted">
                 We’re building Pipeline to help people discover and navigate the networks they already belong to.
               </p>
             </div>
 
-            <div className="stack fade-up" style={{ animationDelay: '.6s' }}>
+            <div className="stack fade-up" style={{ animationDelay: '.8s' }}>
               <a className="btn btn-primary" href={LANDING_LINK} rel="noopener">Explore Pipeline</a>
 
               {canInvite && (

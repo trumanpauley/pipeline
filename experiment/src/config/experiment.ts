@@ -106,6 +106,10 @@ export const LANDING_URL = (
   'https://pipeline-networking.com'
 );
 export const LANDING_LINK = `${LANDING_URL}/?source=experiment`;
+/** The Pipeline Challenge on the public site (its section anchor is #challenge). Same non-identifying source tag. */
+export const CHALLENGE_LINK = `${
+  ((import.meta.env.VITE_LANDING_URL as string | undefined) ?? '').trim().replace(/\/+$/, '') || 'https://www.pipeline-networking.com'
+}/?source=experiment#challenge`;
 
 export const COPY = {
   /** Invitation landing. `name` is the inviter's first name from the referral data. */
