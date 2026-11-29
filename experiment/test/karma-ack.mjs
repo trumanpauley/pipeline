@@ -12,7 +12,7 @@ const src = fs.readFileSync(path.join(root, 'src/lib/karma.ts'), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const mod = { exports: {} };
 new Function('module', 'exports', 'require', js)(mod, mod.exports, require);
-const { myKarma, communityLabel, KARMA_WEIGHTS, MAX_OPENED_COUNTED } = mod.exports;
+const { myKarma, karmaProgress, communityLabel, KARMA_WEIGHTS, MAX_OPENED_COUNTED } = mod.exports;
 
 let n = 0;
 const ok = (c, m) => { if (!c) throw new Error('FAIL: ' + m); n++; console.log('  ok  ' + m); };
@@ -51,6 +51,12 @@ ok(myKarma(done()).partial === true && myKarma(done()).referralsCompleted === nu
 ok(myKarma(done(), 2).total === 10 + 30 && myKarma(done(), 2).partial === false, 'when a verified referral count is supplied: +15 each');
 ok(myKarma(done(), -3).total === 10 && myKarma(done(), 0).total === 10, 'negative or zero referrals add nothing');
 ok(myKarma(done({ participant: { reveal_level: 2 }, branch: [{ k: 1, p: null, g: 1, label: 'A' }, { k: 2, p: 1, g: 2, label: 'B' }] })).total === 10, 'people in your branch are NOT counted as referral karma');
+
+console.log('\nBefore finishing: karma is waiting, never earned');
+ok(karmaProgress({ participant: { reveal_level: 0 } }).linksNeeded === 2 && karmaProgress({ participant: { reveal_level: 1 } }).linksNeeded === 1, 'two links needed, then one');
+ok(karmaProgress({ participant: { reveal_level: 0 } }).reward === 10, 'reward is the completed-response weight');
+ok(karmaProgress({ participant: { reveal_level: 2 } }) === null && karmaProgress(null) === null && karmaProgress({ participant: {} }) === null, 'nothing once finished, or on bad state');
+ok(myKarma({ participant: { reveal_level: 1 } }) === null, 'waiting karma is never reported as earned');
 
 console.log('\nCommunity name');
 ok(communityLabel({ experiment: { community_name: ' Harvard Baseball ', name: 'x' } }) === 'Harvard Baseball', 'uses the community name');

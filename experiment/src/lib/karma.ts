@@ -64,6 +64,22 @@ export function myKarma(state: MyState | null | undefined, referralsCompleted: n
   }
 }
 
+/**
+ * Before the experiment is finished: what finishing is worth. Nothing has been earned yet, so this is
+ * never shown as earned karma; it only says what is waiting once the second link is sent.
+ * Returns null once the participant has finished (myKarma takes over) or if the state is unusable.
+ */
+export interface KarmaProgress { linksNeeded: number; reward: number }
+export function karmaProgress(state: MyState | null | undefined): KarmaProgress | null {
+  try {
+    const level = state?.participant?.reveal_level;
+    if (typeof level !== 'number' || level >= 2) return null;
+    return { linksNeeded: Math.max(1, 2 - Math.max(0, Math.floor(level))), reward: KARMA_WEIGHTS.completed_response };
+  } catch {
+    return null;
+  }
+}
+
 /** The community's public name, the way the leaderboard shows it. null = don't name one. */
 export function communityLabel(state: MyState | null | undefined): string | null {
   const e = state?.experiment;

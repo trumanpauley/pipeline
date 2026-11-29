@@ -878,3 +878,4 @@ a.early-card { text-decoration: none; }
 .karma-line strong { font-weight: 600; }
 .karma-sub { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); max-width: 28em; }
 .karma-link { margin-top: 14px; width: 100%; }
+.karma-num-pending { opacity: 0.6; }
