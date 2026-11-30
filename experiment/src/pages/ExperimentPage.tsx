@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type ShareMeta } from '../lib/api';
 import { BRAND } from '../config/experiment';
-import { Constellation, Loading, Screen } from '../components/ui';
+import { ArcMark, Loading, Screen } from '../components/ui';
 
 /**
  * An experiment's public address, e.g. /harvard-baseball. Taking part needs a
@@ -29,7 +29,7 @@ export function ExperimentPage({ slug }: { slug: string }) {
     return (
       <Screen className="center">
         <div className="stack fade-up text-center">
-          <Constellation small />
+          <ArcMark />
           <h1 className="title">Nothing here.</h1>
           <p className="muted">Check the link you were sent.</p>
         </div>
@@ -40,7 +40,7 @@ export function ExperimentPage({ slug }: { slug: string }) {
   return (
     <Screen className="center">
       <div className="stack fade-up text-center experiment-public" data-testid="experiment-page">
-        <Constellation small />
+        <ArcMark />
         <p className="eyebrow">Invitation only</p>
         <h1 className="title">{meta.title || 'An experiment about how people are connected'}</h1>
         {meta.description && <p className="muted">{meta.description}</p>}

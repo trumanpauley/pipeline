@@ -21,7 +21,7 @@ import { SaveNetworkOverlay } from '../components/SaveNetwork';
 import { formatPhone, phoneEnabled } from '../lib/phone';
 import { resetDeviceId } from '../lib/device';
 import { useLiveInvitations } from '../lib/live';
-import { Button, Constellation, ErrorText, Loading, Screen, Sheet } from '../components/ui';
+import { Button, ArcMark, ErrorText, Loading, Screen, Sheet } from '../components/ui';
 
 export function HomePage({ session }: { session: Session | null }) {
   if (!session) return <SignedOut />;
@@ -36,7 +36,7 @@ function SignedOut() {
   }, []);
   return (
     <Screen className="center landing">
-      <Constellation small />
+      <ArcMark />
       {deleted && <div className="toast fade-up">Your data has been deleted.</div>}
       <SignIn
         heading={BRAND.hidden}
@@ -184,7 +184,7 @@ function Home({ session }: { session: Session }) {
     return (
       <Screen className="center">
         <div className="stack text-center fade-up">
-          <Constellation small />
+          <ArcMark />
           <h1 className="title">Invitation only.</h1>
           <p className="muted">
             {session.user.email ? `${session.user.email} hasn’t joined yet.` : 'You haven’t joined yet.'} Open the
@@ -202,7 +202,7 @@ function Home({ session }: { session: Session }) {
     return (
       <Screen className="center">
         <div className="stack text-center fade-up">
-          <Constellation small />
+          <ArcMark />
           <h1 className="title">Your participation is paused.</h1>
           <p className="muted">Your invitation links are no longer active.</p>
           <button className="link center-link" onClick={() => setSheet('privacy')}>Your data</button>
