@@ -989,12 +989,12 @@ a.early-card { text-decoration: none; }
   position: relative; overflow: hidden;
   min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: 24px; text-align: center; cursor: pointer; background: var(--bg);
-  animation: formedOut 0.4s ease-in 3.4s forwards;
+  animation: formedOut 0.4s ease-in 6.6s forwards;
 }
 .formed-glow {
   position: absolute; left: 50%; top: 40%; width: min(120vw, 620px); aspect-ratio: 1; translate: -50% -50%; pointer-events: none;
   background: radial-gradient(closest-side, rgba(110, 130, 235, 0.22), rgba(150, 110, 240, 0.08) 55%, transparent 75%);
-  opacity: 0; animation: formedGlow 1.8s ease-in-out 1.4s forwards;
+  opacity: 0; animation: formedGlow 1.8s ease-in-out 1.4s forwards, formedBreathe 3.2s ease-in-out 3.2s infinite;
 }
 .formed-logo { position: relative; width: min(74vw, 280px); height: auto; margin-bottom: 14px; overflow: visible; }
 .formed-pulse { transform-box: fill-box; transform-origin: center; animation: formedPulse 1.1s ease-in-out 1.6s both; }
@@ -1011,11 +1011,15 @@ a.early-card { text-decoration: none; }
 @keyframes formedNode { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: none; } }
 @keyframes formedPulse { 0%, 100% { transform: scale(1); filter: none; } 50% { transform: scale(1.05); filter: drop-shadow(0 0 10px rgba(150, 140, 255, 0.75)); } }
 @keyframes formedGlow { 0% { opacity: 0; } 40% { opacity: 1; } 100% { opacity: 0.55; } }
+@keyframes formedBreathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }
+@keyframes formedHint { from { opacity: 0; } to { opacity: 1; } }
+.formed-hint { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0; font-size: 12.5px; letter-spacing: 0.04em; color: var(--text-3); opacity: 0; animation: formedHint 0.8s ease 4.2s forwards; }
 @keyframes formedOut { to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .karma-badge.is-pending { animation: none; }
-  .formed, .formed-glow, .formed-pulse, .formed-arc, .formed-node, .formed-title, .formed-karma, .formed-sub { animation: none; }
+  .formed, .formed-glow, .formed-pulse, .formed-arc, .formed-node, .formed-title, .formed-karma, .formed-sub, .formed-hint { animation: none; }
   .formed-arc { stroke-dashoffset: 0; }
   .formed-glow { opacity: 0.6; }
+  .formed-hint { animation: none; opacity: 1; }
 }
