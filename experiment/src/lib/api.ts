@@ -224,13 +224,28 @@ export interface Experiment extends ExperimentInfo {
   };
 }
 
-export type ReferralKind = 'seed_personal' | 'seed_broadcast' | 'standard' | 'additional';
+/**
+ * How a link reached someone. The three ways to send a seed:
+ *  - seed_personal         "Seed": a personalised invitation to one person.
+ *  - seed_broadcast        "Group Chat": one reusable link for a group where people probably know the sender.
+ *                          (Stored as seed_broadcast since before Broadcast existed; links made earlier keep working.)
+ *  - seed_direct_broadcast "Broadcast": one reusable link for a whole community, where people may not know the sender.
+ */
+export type ReferralKind = 'seed_personal' | 'seed_broadcast' | 'seed_direct_broadcast' | 'standard' | 'additional';
 export const REFERRAL_KIND_LABEL: Record<ReferralKind, string> = {
-  seed_personal: 'Personal seed',
-  seed_broadcast: 'Broadcast seed',
+  seed_personal: 'Seed',
+  seed_broadcast: 'Group Chat',
+  seed_direct_broadcast: 'Broadcast',
   standard: 'Standard referral',
   additional: 'Additional referral',
 };
+/** The seed type picker in the admin, in this order. `value` is what the server's p_kind takes. */
+export type SeedType = 'personal' | 'broadcast' | 'direct_broadcast';
+export const SEED_TYPES: { value: SeedType; label: string; kind: ReferralKind; summary: string }[] = [
+  { value: 'personal', label: 'Seed', kind: 'seed_personal', summary: 'Personalized invitations to selected individuals.' },
+  { value: 'broadcast', label: 'Group Chat', kind: 'seed_broadcast', summary: 'One reusable link for groups where people likely know the sender.' },
+  { value: 'direct_broadcast', label: 'Broadcast', kind: 'seed_direct_broadcast', summary: 'One reusable link for a whole community, where people may not know the sender.' },
+];
 
 export interface ExperimentDetail {
   seeds: (AdminOverview['seeds'][number] & { kind?: ReferralKind })[];
@@ -271,7 +286,11 @@ export interface AbcV2Scenario {
 }
 
 export type AbcV2Question = 'university' | 'shared_group' | 'warm';
-export type IntermediaryType = 'inviter' | 'seed_sender' | 'broadcast_sender' | 'none';
+/**
+ * Who would make the introduction in ABC V2's third situation. `community_member` is for people who joined
+ * through a Broadcast link: there is no sender to ask about, so it's a fellow community member they know personally.
+ */
+export type IntermediaryType = 'inviter' | 'seed_sender' | 'broadcast_sender' | 'community_member' | 'none';
 
 /** The ABC V2 questionnaire, as the participant sees it. */
 export interface AbcV2State {
@@ -319,10 +338,21 @@ export interface AdminAbcV2Stats {
     warm_vs_university: { n: number; diff: Avg };
   };
   by_strength: (AbcV2Row & { band: string })[];
-  by_link: (AbcV2Row & { link: 'broadcast' | 'personal' })[];
+  /** 'broadcast' here means a Group Chat link (its old name in the data); 'direct_broadcast' is the Broadcast link. */
+  by_link: (AbcV2Row & { link: 'broadcast' | 'direct_broadcast' | 'personal' })[];
   by_classification: (AbcV2Row & { classification: string })[];
   by_first_question: (AbcV2Row & { first: AbcV2Question })[];
   by_revision: { revision: number; n: number }[];
+  /**
+   * Broadcast joiners on their own (migration 024). Every other section above leaves them out, and they are
+   * never in the strength bands: they have no relationship ratings. Absent before 024 is applied.
+   */
+  direct_broadcast?: {
+    started: number;
+    completed: number;
+    paired: AdminAbcV2Stats['paired'];
+    by_classification: (AbcV2Row & { classification: string })[];
+  };
 }
 export interface AdminAbcStats {
   participation: { eligible: number; started: number; completed: number };
@@ -357,8 +387,13 @@ export interface OpenResult {
   method?: MethodKey;
   answered?: boolean;
   already_participant?: boolean;
-  /** A broadcast link (one link for a whole group chat): sign in before answering (migration 021). */
+  /** A reusable link (Group Chat or Broadcast: one link, many people): sign in before answering (migration 021). */
   reusable?: boolean;
+  /**
+   * A Broadcast link (migration 024): there is no sender, so skip "where do you know them from" and the
+   * closeness questions and go straight to joining. Only the Broadcast link sets this; absent everywhere else.
+   */
+  skip_relationship?: boolean;
 }
 
 export interface MyInvitation {
@@ -429,6 +464,7 @@ const MESSAGES: Record<string, string> = {
   slug_taken: 'Another experiment already uses that link name.',
   invalid_image_url: 'The preview image must be a public https:// address.',
   sponsorship_language: 'The wording suggests official sponsorship or endorsement. Rephrase it, or tick “Officially authorized” if the organization has approved this experiment.',
+  abc_v2_required: 'A Broadcast link needs ABC V2 turned on for this experiment, with its shared group set. Set that up under “ABC experiment” first.',
   abc_completed: 'You’ve already answered these. Thank you!',
   abc_started: 'Your group can’t be changed now.',
   needs_classification: 'Choose the option that describes you first.',
@@ -662,7 +698,7 @@ export const api = {
       p_enable_feedback: o.enable_feedback,
       p_enable_waitlist: o.enable_waitlist,
     }),
-  adminCreateSeedsV2: (experimentId: string, count: number, senderName: string, label: string, kind: 'personal' | 'broadcast') =>
+  adminCreateSeedsV2: (experimentId: string, count: number, senderName: string, label: string, kind: SeedType) =>
     rpc<{ id: string; token: string }[]>('admin_create_experiment_seeds_v2', {
       p_experiment_id: experimentId,
       p_count: count,

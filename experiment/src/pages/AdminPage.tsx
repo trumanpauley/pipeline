@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { abcModeOf, adminErrorText, api, inviteUrl, shareText, type AbcMode, type AbcNameMode, type AbcV2Question, type AbcV2Scenario, type AdminAbcV2Stats, type IntermediaryType, type AbcState, type AdminAbcStats, type AdminAccountStats, type AdminCommunityStats, type AdminMethodStats, type AdminFeedbackList, type AdminLaunchAnalytics, type AdminOverview, type AdminWaitlistOverview, type Ratio, REFERRAL_KIND_LABEL, type Experiment, type ExperimentDetail, type ExperimentInfo } from '../lib/api';
+import { abcModeOf, adminErrorText, api, inviteUrl, shareText, SEED_TYPES, type SeedType, type AbcMode, type AbcNameMode, type AbcV2Question, type AbcV2Scenario, type AdminAbcV2Stats, type IntermediaryType, type AbcState, type AdminAbcStats, type AdminAccountStats, type AdminCommunityStats, type AdminMethodStats, type AdminFeedbackList, type AdminLaunchAnalytics, type AdminOverview, type AdminWaitlistOverview, type Ratio, REFERRAL_KIND_LABEL, type Experiment, type ExperimentDetail, type ExperimentInfo } from '../lib/api';
 import { AbcFlow } from '../components/Abc';
 import { AbcV2Flow, DEFAULT_V2_SCENARIOS, previewV2State, renderV2, withV2Defaults } from '../components/AbcV2';
 import { CLOSENESS_LABELS, COMFORT_QUESTION, ClosenessMeter, PRIVATE_NOTE, ScaleQuestion } from '../components/Relationship';
@@ -415,18 +415,22 @@ function Legend() {
   );
 }
 
-function SeedPanel({ experimentId, slug, inviteMessage, seeds, onChanged }: {
+function SeedPanel({ experimentId, slug, inviteMessage, seeds, broadcastReady, onChanged }: {
   experimentId: string;
   slug: string | null;
   /** The experiment's initial invitation message, sent with seed links. */
   inviteMessage: string | null;
   seeds: ExperimentDetail['seeds'];
+  /** ABC V2 is on with a shared group: what a Broadcast link needs. */
+  broadcastReady: boolean;
   onChanged: () => void;
 }) {
   const [count, setCount] = useState(10);
   const [sender, setSender] = useState('');
   const [note, setNote] = useState('');
-  const [kind, setKind] = useState<'personal' | 'broadcast'>('personal');
+  const [kind, setKind] = useState<SeedType>('personal');
+  const direct = kind === 'direct_broadcast';
+  const blocked = direct && !broadcastReady;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -434,15 +438,21 @@ function SeedPanel({ experimentId, slug, inviteMessage, seeds, onChanged }: {
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (kind === 'personal' && !sender.trim()) return setError('Enter the name invitees will see (e.g. your first name).');
+    if (blocked) return setError(adminErrorText(new Error('abc_v2_required')));
     setBusy(true);
     setError(null);
     try {
       try {
-        await api.adminCreateSeedsV2(experimentId, count, sender, note, kind);
+        // A Broadcast link never shows a sender name, so none is sent.
+        await api.adminCreateSeedsV2(experimentId, count, direct ? '' : sender, note, kind);
       } catch (err) {
+        // Before migration 024 the server doesn't know the Broadcast type and answers "invalid value".
+        if (direct && /invalid_value|Please choose an answer/i.test((err as Error).message)) {
+          throw new Error('Run migration 024 in the Supabase SQL Editor to create Broadcast links.');
+        }
         // Before migration 018 only personal seeds exist.
         if (!/could not find the function|admin_create_experiment_seeds_v2/i.test((err as Error).message)) throw err;
-        if (kind === 'broadcast') throw new Error('Run migration 018 in the Supabase SQL Editor to create broadcast links.');
+        if (kind === 'broadcast') throw new Error('Run migration 018 in the Supabase SQL Editor to create Group Chat links.');
         await api.adminCreateExperimentSeeds(experimentId, count, sender, note);
       }
       onChanged();
@@ -501,29 +511,41 @@ function SeedPanel({ experimentId, slug, inviteMessage, seeds, onChanged }: {
     <div className="seed-panel">
       <h3>Seed links</h3>
       <p className="muted small">
-        Unique single-use links. <strong>Personal</strong>: a founder hands it to someone they know; the invitee sees your name.
-        {' '}<strong>Broadcast</strong>: one reusable link for a group chat or list. Add a sender name (e.g. the teammate who posts it)
-        and everyone who opens it sees that name and answers the relationship questions about them; leave it empty to show no name.
-        The label is internal and never shown to participants.
+        Three ways to send a seed. <strong>Seed</strong>: a single-use link a founder hands to someone they know; the invitee sees your name.
+        {' '}<strong>Group Chat</strong>: one reusable link for a group where people probably know the sender. Add a sender name (e.g. the
+        teammate who posts it) and everyone who opens it sees that name and answers the relationship questions about them; leave it empty
+        to show no name. {' '}<strong>Broadcast</strong>: one reusable link for a whole community (an email chain, say) where people may not
+        know the sender. It shows no sender name and skips the relationship questions; everyone it brings in answers the connection-strength
+        questions with a fellow community member as the introducer, then invites two people who get the original survey. It needs ABC V2 with a
+        shared group. The label is internal and never shown to participants.
       </p>
       <form className="seed-form" onSubmit={create}>
-        <select className="input" value={kind} onChange={(e) => setKind(e.target.value as 'personal' | 'broadcast')} aria-label="Seed type">
-          <option value="personal">Personal seed</option>
-          <option value="broadcast">Broadcast seed</option>
+        <select className="input" value={kind} onChange={(e) => { setKind(e.target.value as SeedType); setError(null); }} aria-label="Seed type">
+          {SEED_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
         <input className="input" type="number" min={1} max={50} value={count}
           onChange={(e) => setCount(Number(e.target.value))} aria-label="Number of links" />
-        <input className="input"
-          placeholder={kind === 'personal' ? 'Your name, as invitees see it' : 'Sender name (optional), e.g. Ryan Mooney'}
-          value={sender} onChange={(e) => setSender(e.target.value)} aria-label="Sender name" />
-        {kind === 'broadcast' && count > 1 && (
+        {!direct && (
+          <input className="input"
+            placeholder={kind === 'personal' ? 'Your name, as invitees see it' : 'Sender name (optional), e.g. Ryan Mooney'}
+            value={sender} onChange={(e) => setSender(e.target.value)} aria-label="Sender name" />
+        )}
+        {(kind === 'broadcast' || direct) && count > 1 && (
           <p className="muted small" style={{ gridColumn: '1 / -1', margin: 0 }}>
-            A broadcast link is reusable, so one is usually enough per group chat.
+            {direct ? 'A Broadcast link is reusable, so one is usually enough per community or email list.'
+              : 'A Group Chat link is reusable, so one is usually enough per group chat.'}
           </p>
         )}
-        <input className="input" placeholder={kind === 'personal' ? 'Label, e.g. Founder 1 — Current players' : 'Label, e.g. Harvard Baseball group chat'} value={note}
-          onChange={(e) => setNote(e.target.value)} aria-label="Note" maxLength={80} />
-        <Button type="submit" busy={busy}>Generate</Button>
+        {blocked && (
+          <p className="muted small" role="status" style={{ gridColumn: '1 / -1', margin: 0 }} data-testid="broadcast-blocked">
+            <strong>Not ready.</strong> A Broadcast link needs ABC V2 turned on for this experiment, with its shared group set (e.g. “in Dunster House”).
+            Set that under “ABC experiment” when you edit the experiment.
+          </p>
+        )}
+        <input className="input"
+          placeholder={kind === 'personal' ? 'Label, e.g. Founder 1 — Current players' : direct ? 'Label, e.g. Dunster House email chain' : 'Label, e.g. Harvard Baseball group chat'}
+          value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" maxLength={80} />
+        <Button type="submit" busy={busy} disabled={blocked}>Generate</Button>
       </form>
       <ErrorText error={error} />
       {seeds.length > 0 && (
@@ -540,8 +562,10 @@ function SeedPanel({ experimentId, slug, inviteMessage, seeds, onChanged }: {
                   {copied === `m:${s.token}` ? 'Copied' : 'Share message'}
                 </button>
               ) : '',
-              s.kind === 'seed_broadcast' ? 'Broadcast' : 'Personal',
-              (s.kind === 'seed_broadcast' || s.status === 'created') ? (
+              REFERRAL_KIND_LABEL[s.kind ?? 'seed_personal'] ?? 'Seed',
+              s.kind === 'seed_direct_broadcast' ? (
+                <span key="f" className="muted">No name shown</span>
+              ) : (s.kind === 'seed_broadcast' || s.status === 'created') ? (
                 <span key="f" className="seed-sender">
                   {s.sender_name ?? <span className="muted">No name</span>}{' '}
                   <button className="chip ghost" onClick={() => editSender(s)}
@@ -820,7 +844,8 @@ function ExperimentsPanel({ refreshKey, only, onChanged }: { refreshKey: number;
                 ))}
               </p>
             )}
-            {open === e.id && <ExperimentDetailView experimentId={e.id} slug={e.slug ?? null} inviteMessage={e.invite_message ?? null} onChanged={reload} />}
+            {open === e.id && <ExperimentDetailView experimentId={e.id} slug={e.slug ?? null} inviteMessage={e.invite_message ?? null}
+              broadcastReady={abcModeOf(e) === 'v2' && Boolean(e.abc_v2_group?.trim())} onChanged={reload} />}
           </article>
         ))}
       </div>
@@ -944,10 +969,12 @@ function ExperimentForm({ draft, onCancel, onSaved }: { draft: ExperimentDraft; 
   );
 }
 
-function ExperimentDetailView({ experimentId, slug, inviteMessage, onChanged }: {
+function ExperimentDetailView({ experimentId, slug, inviteMessage, broadcastReady, onChanged }: {
   experimentId: string;
   slug: string | null;
   inviteMessage: string | null;
+  /** ABC V2 is on and its shared group is set: what a Broadcast link needs. */
+  broadcastReady: boolean;
   onChanged: () => void;
 }) {
   const [detail, setDetail] = useState<ExperimentDetail | null>(null);
@@ -965,7 +992,8 @@ function ExperimentDetailView({ experimentId, slug, inviteMessage, onChanged }: 
   if (!detail) return <p className="muted small">Loading…</p>;
   return (
     <div className="experiment-detail">
-      <SeedPanel experimentId={experimentId} slug={slug} inviteMessage={inviteMessage} seeds={detail.seeds} onChanged={() => { void reload(); onChanged(); }} />
+      <SeedPanel experimentId={experimentId} slug={slug} inviteMessage={inviteMessage} seeds={detail.seeds}
+        broadcastReady={broadcastReady} onChanged={() => { void reload(); onChanged(); }} />
       <div>
         <h3>Referral tree</h3>
         <p className="muted small">
@@ -998,7 +1026,7 @@ function FilteredTree({ detail }: { detail: ExperimentDetail }) {
     if (!active) return detail.tree.map((n) => ({ ...n, dim: false }));
     const match = (n: ExperimentDetail['tree'][number]) =>
       (!seed || n.seed === seed)
-      && (!kind || (kind === 'seed' ? (n.kind === 'seed_personal' || n.kind === 'seed_broadcast') : n.kind === kind))
+      && (!kind || (kind === 'seed' ? (n.kind === 'seed_personal' || n.kind === 'seed_broadcast' || n.kind === 'seed_direct_broadcast') : n.kind === kind))
       && (!group || n.group === group)
       && (!minStrength || (n.strength != null && n.strength >= minStrength))
       && (!maxDepth || n.depth <= maxDepth);
@@ -1031,8 +1059,9 @@ function FilteredTree({ detail }: { detail: ExperimentDetail }) {
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter by referral type">
           <option value="">All referral types</option>
           <option value="seed">Seed joiners</option>
-          <option value="seed_personal">Personal seeds</option>
-          <option value="seed_broadcast">Broadcast seeds</option>
+          <option value="seed_personal">Seeds</option>
+          <option value="seed_broadcast">Group Chat links</option>
+          <option value="seed_direct_broadcast">Broadcast links</option>
           <option value="standard">Standard referrals</option>
           <option value="additional">Additional referrals</option>
         </select>
@@ -1207,6 +1236,13 @@ function AbcPanel({ refreshKey, fixedExperiment }: { refreshKey: number; fixedEx
   );
 }
 
+/** How the ABC V2 stats name the way someone joined. ("broadcast" is the Group Chat link's old name in the data.) */
+const LINK_GROUP_LABEL: Record<string, string> = {
+  personal: 'Seed or personal referral',
+  broadcast: 'Group Chat link',
+  direct_broadcast: 'Broadcast link',
+};
+
 const STRENGTH_BAND_LABEL: Record<string, string> = {
   no_intermediary: 'No introducer (unnamed link)',
   '0-24': 'Strength 0–24',
@@ -1274,12 +1310,16 @@ function AbcV2Panel({ refreshKey, fixedExperiment }: { refreshKey: number; fixed
             <Tile label="Group vs university" value={signed(st.paired.group_vs_university.diff)} sub={`${num(st.paired.group_vs_university.a)} → ${num(st.paired.group_vs_university.b)} · n=${st.paired.group_vs_university.n}`} />
             <Tile label="Warm vs group" value={signed(st.paired.warm_vs_group.diff)} sub={`${num(st.paired.warm_vs_group.a)} → ${num(st.paired.warm_vs_group.b)} · n=${st.paired.warm_vs_group.n}`} />
             <Tile label="Warm vs university" value={signed(st.paired.warm_vs_university.diff)} sub={`n=${st.paired.warm_vs_university.n}`} />
-            <Tile label="Broadcast links" value={st.participation.named_broadcast + st.participation.unnamed_broadcast} sub={`${st.participation.named_broadcast} named · ${st.participation.unnamed_broadcast} unnamed`} />
+            <Tile label="Group Chat links" value={st.participation.named_broadcast + st.participation.unnamed_broadcast} sub={`${st.participation.named_broadcast} named · ${st.participation.unnamed_broadcast} unnamed`} />
+            {st.direct_broadcast && (
+              <Tile label="Broadcast links" value={st.direct_broadcast.started} sub={`${st.direct_broadcast.completed} completed · ${pct(st.direct_broadcast.completed, st.direct_broadcast.started)}`} />
+            )}
           </div>
           <h3 className="abc-h">By connection strength to the introducer <span className="muted">(their own onboarding rating, 0–100)</span></h3>
           <Table head={head('Connection')} rows={st.by_strength.map((b) => [STRENGTH_BAND_LABEL[b.band] ?? b.band, ...row(b)])} />
-          <h3 className="abc-h">Broadcast link vs personal referral</h3>
-          <Table head={head('Joined through')} rows={st.by_link.map((b) => [b.link === 'broadcast' ? 'Broadcast link' : 'Personal link', ...row(b)])} />
+          <p className="muted small">The tables above and below leave out people who joined through a Broadcast link: they have no connection-strength rating, so they are reported on their own further down.</p>
+          <h3 className="abc-h">By how they joined</h3>
+          <Table head={head('Joined through')} rows={st.by_link.map((b) => [LINK_GROUP_LABEL[b.link] ?? b.link, ...row(b)])} />
           <h3 className="abc-h">By participant type</h3>
           <Table head={head('Participant type')} rows={st.by_classification.map((b) => [groupLabel(b.classification), ...row(b)])} />
           <h3 className="abc-h">Checks for presentation effects</h3>
@@ -1288,8 +1328,19 @@ function AbcV2Panel({ refreshKey, fixedExperiment }: { refreshKey: number; fixed
           {st.by_revision.length > 1 && (
             <Table head={['Wording revision', 'People']} rows={st.by_revision.map((r) => [r.revision, r.n])} />
           )}
+          {st.direct_broadcast && st.direct_broadcast.started > 0 && (
+            <>
+              <h3 className="abc-h">Broadcast link joiners <span className="muted">(introduced by a fellow community member; no connection-strength rating)</span></h3>
+              <div className="tiles compact">
+                <Tile label="Group vs university" value={signed(st.direct_broadcast.paired.group_vs_university.diff)} sub={`${num(st.direct_broadcast.paired.group_vs_university.a)} → ${num(st.direct_broadcast.paired.group_vs_university.b)} · n=${st.direct_broadcast.paired.group_vs_university.n}`} />
+                <Tile label="Community intro vs group" value={signed(st.direct_broadcast.paired.warm_vs_group.diff)} sub={`${num(st.direct_broadcast.paired.warm_vs_group.a)} → ${num(st.direct_broadcast.paired.warm_vs_group.b)} · n=${st.direct_broadcast.paired.warm_vs_group.n}`} />
+                <Tile label="Community intro vs university" value={signed(st.direct_broadcast.paired.warm_vs_university.diff)} sub={`n=${st.direct_broadcast.paired.warm_vs_university.n}`} />
+              </div>
+              <Table head={head('Participant type')} rows={st.direct_broadcast.by_classification.map((b) => [groupLabel(b.classification), ...row(b)])} />
+            </>
+          )}
           <div className="export-row"><ExportButton kind="abc_v2" /></div>
-          <p className="muted small">abc_v2.csv has random ids only (no names or emails), one row per person, with blanks (not zeros) for questions they weren’t asked. A named broadcast sender is recorded as such, never as a referral or as someone they know.</p>
+          <p className="muted small">abc_v2.csv has random ids only (no names or emails), one row per person, with blanks (not zeros) for questions they weren’t asked. A named broadcast sender is recorded as such, never as a referral or as someone they know. People who joined through a Broadcast link are marked link_kind seed_direct_broadcast and intermediary_type community_member, with a blank connection strength (never zero).</p>
         </>
       )}
     </Panel>
@@ -1343,7 +1394,7 @@ function AbcPreviewPanel({ experimentId }: { experimentId?: string }) {
   const [step, setStep] = useState<SimStep>(null);
   // ABC version to preview (default: the group's own) and, for V2, how they arrived.
   const [simVersion, setSimVersion] = useState<'auto' | 'v1' | 'v2'>('auto');
-  const [link, setLink] = useState<'referral' | 'seed' | 'broadcast_named' | 'broadcast_unnamed'>('referral');
+  const [link, setLink] = useState<'referral' | 'seed' | 'broadcast_named' | 'broadcast_unnamed' | 'broadcast_direct'>('referral');
   const [v2, setV2] = useState<{
     order: AbcV2Question[]; answers: Partial<Record<AbcV2Question, number>>; groupKey?: string;
   }>({ order: ['university', 'shared_group', 'warm'], answers: {} });
@@ -1368,15 +1419,18 @@ function AbcPreviewPanel({ experimentId }: { experimentId?: string }) {
   const version: 'v1' | 'v2' = simVersion === 'auto' ? (e?.abc_version ?? 'v1') : simVersion;
   const viaSeed = link !== 'referral';
   const simDepth = viaSeed ? 1 : depth;
-  // V1 needs an inviter (never seed-link joiners); V2 always includes broadcast-link joiners.
+  // V1 needs an inviter (never seed-link joiners); V2 always includes Group Chat and Broadcast link joiners.
   const eligible = (simVersion !== 'auto' || Boolean(e?.abc_enabled)) && (version === 'v1'
     ? !viaSeed && simDepth >= minDepth
     : link.startsWith('broadcast') || simDepth >= minDepth);
-  const senderShown = link === 'broadcast_unnamed' ? null : inviter.trim() || null;
+  // A Broadcast link (broadcast_direct) and an unnamed Group Chat link show no sender.
+  const noSender = link === 'broadcast_unnamed' || link === 'broadcast_direct';
+  const senderShown = noSender ? null : inviter.trim() || null;
   const intermediary: { type: IntermediaryType; name: string | null } =
     link === 'referral' ? { type: 'inviter', name: senderShown }
     : link === 'seed' ? { type: 'seed_sender', name: senderShown }
     : link === 'broadcast_named' ? { type: 'broadcast_sender', name: senderShown }
+    : link === 'broadcast_direct' ? { type: 'community_member', name: null }
     : { type: 'none', name: null };
   const v2Group = (label: string | null) => (e?.abc_v2_scenarios ?? []).find((g) => label && g.label.toLowerCase() === label.toLowerCase())?.key
     ?? scenarioKeyFor(e, label);
@@ -1423,15 +1477,16 @@ function AbcPreviewPanel({ experimentId }: { experimentId?: string }) {
           <select className="input" value={link} onChange={(ev) => setLink(ev.target.value as typeof link)} aria-label="Preview link type">
             <option value="referral">Personal referral</option>
             <option value="seed">Personal seed link</option>
-            <option value="broadcast_named">Named broadcast link</option>
-            <option value="broadcast_unnamed">Unnamed broadcast link</option>
+            <option value="broadcast_named">Group Chat link (named sender)</option>
+            <option value="broadcast_unnamed">Group Chat link (no sender)</option>
+            <option value="broadcast_direct">Broadcast link (community-wide)</option>
           </select>
         </label>
         <label>Generation
           <input className="input" type="number" min={1} max={12} value={viaSeed ? 1 : depth} disabled={viaSeed} onChange={(ev) => setDepth(Math.max(1, Number(ev.target.value) || 1))} aria-label="Preview generation" />
         </label>
         <label>{link === 'referral' ? 'Inviter’s first name' : 'Sender’s first name'}
-          <input className="input" value={link === 'broadcast_unnamed' ? '' : inviter} disabled={link === 'broadcast_unnamed'} maxLength={30} onChange={(ev) => setInviter(ev.target.value)} aria-label="Preview inviter name" />
+          <input className="input" value={noSender ? '' : inviter} disabled={noSender} maxLength={30} onChange={(ev) => setInviter(ev.target.value)} aria-label="Preview inviter name" />
         </label>
         <label>Name the inviter typed <span className="muted">(empty = seed link)</span>
           <input className="input" value={invitedName} maxLength={40} placeholder="e.g. Sam K." onChange={(ev) => setInvitedName(ev.target.value)} aria-label="Preview invited name" />
@@ -1454,13 +1509,15 @@ function AbcPreviewPanel({ experimentId }: { experimentId?: string }) {
       </div>
       <p className="muted small" data-testid="preview-eligibility">
         {version === 'v2'
-          ? (link.startsWith('broadcast')
-            ? `Broadcast-link joiners get ABC V2${link === 'broadcast_named' ? `: all three situations, introduced by ${senderShown ?? 'the sender'}` : ' (no sender: situations 1 and 2 only)'}.${e && !e.abc_v2_group ? ' This group has no shared group set yet.' : ''}`
+          ? (link === 'broadcast_direct'
+            ? `Broadcast-link joiners skip every relationship question (there is no sender) and get ABC V2: all three situations, the third introduced by someone in the community they know personally.${e && !e.abc_v2_group ? ' This group has no shared group set yet.' : ''}`
+            : link.startsWith('broadcast')
+            ? `Group Chat link joiners get ABC V2${link === 'broadcast_named' ? `: all three situations, introduced by ${senderShown ?? 'the sender'}` : ' (no sender: situations 1 and 2 only)'}.${e && !e.abc_v2_group ? ' This group has no shared group set yet.' : ''}`
             : `Generation ${simDepth} ${eligible ? 'gets' : 'doesn’t get'} ABC V2 (from generation ${minDepth}).`)
           : `Generation ${simDepth} ${eligible ? 'gets' : 'doesn’t get'} ABC V1 in ${e?.name ?? 'this group'} (from generation ${minDepth}${viaSeed ? '; seed-link joiners never get V1' : ''}).`}
         {e && !e.abc_enabled && simVersion === 'auto' ? ' ABC is switched off for this group.' : ''}
         {' '}Generation 1 joined from a seed link.
-        {e ? (e.ask_relationship_question === false
+        {link === 'broadcast_direct' ? ' The relationship questions are skipped.' : e ? (e.ask_relationship_question === false
           ? ' “Where do you know them from?” is skipped.'
           : ' “Where do you know them from?” is asked (untick it in the group’s settings to skip it).') : ''}
         {e?.eligibility_enabled && e.eligibility_question ? ` Eligibility question: “${e.eligibility_question}”` : ' No eligibility question.'}
@@ -1472,7 +1529,7 @@ function AbcPreviewPanel({ experimentId }: { experimentId?: string }) {
           <button type="button" className="chip preview-exit" onClick={() => setStep(null)}>Exit simulator</button>
           {step === 'landing' && (
             <Screen className="center landing">
-              <LandingIntro senderName={senderShown} experiment={e ? publicInfo(e) : null} onEnter={() => setStep(asksRelationship ? 'classify' : 'closeness')} />
+              <LandingIntro senderName={senderShown} experiment={e ? publicInfo(e) : null} onEnter={() => setStep(link === 'broadcast_direct' ? 'join' : asksRelationship ? 'classify' : 'closeness')} />
             </Screen>
           )}
           {step === 'classify' && (
@@ -1612,7 +1669,7 @@ function LaunchPanel({ experimentId, refreshKey, waitlistTotal }: { experimentId
       note={experimentId ? 'This experiment only.' : 'All experiments except test ones.'}
     >
       <div className="tiles" data-testid="launch-tiles">
-        <Tile label="Seed links" value={o.seed_links} sub="personal + broadcast" />
+        <Tile label="Seed links" value={o.seed_links} sub="seeds, Group Chat and Broadcast" />
         <Tile label="Unique participants" value={o.participants} sub="not deleted" />
         <Tile label="Experiment starts" value={o.started} sub="joined through any link" />
         <Tile label="Completed" value={o.completed} sub="finished the experiment" />
@@ -1904,7 +1961,7 @@ function abcSummary(e: Experiment) {
   const who = NAME_MODE_LABEL[e.abc_name_mode ?? 'random'];
   if (mode === 'v1') return <>V1 · cold vs introduced · from generation {e.abc_min_depth} · {who}</>;
   return (
-    <>V2 · {e.abc_v2_group ? <>shared group “{e.abc_v2_group}”</> : <strong>shared group not set (nobody gets it yet)</strong>} · broadcast-link joiners and generation {e.abc_min_depth}+
+    <>V2 · {e.abc_v2_group ? <>shared group “{e.abc_v2_group}”</> : <strong>shared group not set (nobody gets it yet)</strong>} · Group Chat and Broadcast link joiners, and generation {e.abc_min_depth}+
       {' · '}{who}<span className="muted"> · wording revision {e.abc_v2_revision ?? 1}</span></>
   );
 }
@@ -1959,7 +2016,7 @@ function AbcSettings({ d, set }: {
       <p className="muted small">
         {d.abc_mode === 'none' && 'Nobody is asked the ABC questions.'}
         {d.abc_mode === 'v1' && 'Cold message vs. introduced by the person who invited them. Needs an inviter, so seed-link joiners (generation 1) never get it.'}
-        {d.abc_mode === 'v2' && '“How likely are you to respond?” in three situations, in a random order: shares the university, shares the group, introduced by someone they know. Broadcast-link joiners always get it (an unnamed link skips the introduction); everyone else from the starting generation.'}
+        {d.abc_mode === 'v2' && '“How likely are you to respond?” in three situations, in a random order: shares the university, shares the group, introduced by someone they know. Group Chat and Broadcast link joiners always get it (an unnamed Group Chat link skips the introduction; a Broadcast link is introduced by a fellow community member they know personally); everyone else from the starting generation.'}
         {switching && ' Switching keeps everyone’s earlier answers in their own version; people who already answered aren’t asked again, and existing links carry on with the new version.'}
       </p>
       {d.abc_mode === 'v2' && (

@@ -91,6 +91,8 @@ function Home({ session }: { session: Session }) {
   // ABC V2 (per experiment, migration 021): its own questionnaire and answers.
   const [abcV2, setAbcV2] = useState<AbcV2State | null>(null);
   const abcAutoOpened = useRef(false);
+  // Right after joining, the questionnaire is fetched before the home screen shows (no flash of "Now it's your turn").
+  const [abcAutoTried, setAbcAutoTried] = useState(false);
   const [notice, setNotice] = useState<string | null>(() => {
     const q = currentQuery();
     if (q.get('already')) return 'You were already part of the experiment. Thanks for answering.';
@@ -151,7 +153,7 @@ function Home({ session }: { session: Session }) {
   useEffect(() => {
     if (!abcDue || !justJoined || abcAutoOpened.current) return;
     abcAutoOpened.current = true;
-    void openAbc();
+    void openAbc().finally(() => setAbcAutoTried(true));
   }, [abcDue, justJoined, openAbc]);
 
   if (error) {
@@ -163,6 +165,7 @@ function Home({ session }: { session: Session }) {
     );
   }
   if (!state) return <Loading />;
+  if (justJoined && state.participant && abcDue && !abcAutoTried) return <Loading />;
 
   const p = state.participant;
   if (!p) {

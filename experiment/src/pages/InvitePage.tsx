@@ -23,6 +23,8 @@ type Step = 'loading' | 'intro' | 'classify' | 'closeness' | 'comfort' | 'join' 
 interface Progress { answered?: boolean; rated?: boolean; closeness?: number; mode?: JoinMode; name?: string; research?: boolean; category?: string; eligibility?: Eligibility }
 /** Communities where everyone knows each other the same way skip "Where do you know them from?". */
 const skipsQuestion = (r: OpenResult | null) => r?.experiment?.ask_relationship_question === false;
+/** Broadcast links (community-wide): the visitor has no personal link to a sender, so no relationship questions at all. */
+const skipsRelationship = (r: OpenResult | null) => r?.skip_relationship === true;
 
 const progressKey = (token: string) => `px.join.${token}`;
 const progress = {
@@ -118,11 +120,11 @@ export function InvitePage({ token, session }: { token: string; session: Session
       if (session) {
         if (r.already_participant) return setStep(r.answered ? 'joining' : 'intro');
         const p = pendingFromSession(session, token);
-        if (p && (r.answered || skipsQuestion(r))) return void accept(p);
+        if (p && (r.answered || skipsQuestion(r) || skipsRelationship(r))) return void accept(p);
         if (p) setJoinInitial((j) => ({ ...j, name: p.name, research: p.research }));
-        if ((r.answered || skipsQuestion(r)) && progress.get(token).answered) {
+        if ((r.answered || skipsQuestion(r) || skipsRelationship(r)) && progress.get(token).answered) {
           restoreProgress();
-          return setStep(afterAnswer());
+          return setStep(afterAnswer(r));
         }
         if (continueAfterSignIn.current) {
           continueAfterSignIn.current = false;
@@ -133,9 +135,9 @@ export function InvitePage({ token, session }: { token: string; session: Session
       // Refresh mid-onboarding: go back to where this device left off. (The
       // invitation-level "answered" flag alone isn't enough: a forwarded copy
       // of the link may have been answered by someone else.)
-      if ((r.answered || skipsQuestion(r)) && progress.get(token).answered) {
+      if ((r.answered || skipsQuestion(r) || skipsRelationship(r)) && progress.get(token).answered) {
         restoreProgress();
-        return setStep(afterAnswer());
+        return setStep(afterAnswer(r));
       }
       setStep((s) => (s === 'loading' ? 'intro' : s));
     })();
@@ -154,6 +156,11 @@ export function InvitePage({ token, session }: { token: string; session: Session
 
   /** The first onboarding question for this link. */
   function firstQuestion(r: OpenResult | null): Step {
+    if (skipsRelationship(r)) {
+      // Nothing to ask about a sender: straight to the join form (the server also ignores any answers).
+      progress.set(token, { answered: true, rated: true });
+      return 'join';
+    }
     if (!skipsQuestion(r)) return 'classify';
     progress.set(token, { answered: true });
     return 'closeness';
@@ -198,9 +205,9 @@ export function InvitePage({ token, session }: { token: string; session: Session
   };
 
   /** Where to go once the relationship questions are done (or after a refresh). */
-  function afterAnswer(): Step {
-    if (!progress.get(token).rated) return 'closeness';
-    return session && info?.already_participant ? 'joining' : 'join';
+  function afterAnswer(r: OpenResult | null = info): Step {
+    if (!skipsRelationship(r) && !progress.get(token).rated) return 'closeness';
+    return session && r?.already_participant ? 'joining' : 'join';
   }
 
   // Closeness (1–5), then comfort asking them for an introduction (1–5) unless
