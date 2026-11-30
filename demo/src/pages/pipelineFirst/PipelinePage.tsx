@@ -1,0 +1,159 @@
+import { useMemo, useState } from 'react';
+import { Avatar, AvatarStack, Dots, Glyph, Icon } from '../../components/bits';
+import { HELP_LABEL, JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
+import { OPPORTUNITIES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
+import { Link } from '../../lib/router';
+import { useStore } from '../../lib/store';
+import { cardBg } from './Home';
+
+type Tab = 'updates' | 'members' | 'opportunities';
+type Sort = 'closest' | 'recent' | 'help';
+
+export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: string) => void }) {
+  const pipe = PIPELINES_BY_ID[id];
+  const { posts, addAsk, helped, toggleHelp, joined } = useStore();
+  const [tab, setTab] = useState<Tab>('updates');
+  const [draft, setDraft] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<Sort>('closest');
+
+  const members = useMemo(() => membersOf(id), [id]);
+  const feed = posts.filter((p) => p.pipeline === id);
+  const opps = OPPORTUNITIES.filter((o) => o.pipeline === id);
+
+  const shown = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const list = members.filter((p) => p.id !== JOHN_ID && (!term ||
+      [p.name, p.title, p.org, ...p.interests, ...p.experience.map((e) => e.org)].join(' ').toLowerCase().includes(term)));
+    const helpRank = { high: 0, medium: 1, low: 2 } as const;
+    return list.sort((a, b) =>
+      sort === 'closest' ? b.bond - a.bond
+        : sort === 'recent' ? (b.gradYear ?? 0) - (a.gradYear ?? 0)
+          : helpRank[a.help] - helpRank[b.help] || b.bond - a.bond);
+  }, [members, q, sort]);
+
+  if (!pipe || !joined.includes(id)) {
+    return (
+      <div className="pf"><main className="pf-main">
+        <p className="muted">That Pipeline is not in your list.</p>
+        <Link to="/pipeline-first" className="btn btn-primary inline">Back to My Pipelines</Link>
+      </main></div>
+    );
+  }
+
+  const featured = members.filter((p) => p.id !== JOHN_ID).sort((a, b) => b.bond - a.bond).slice(0, 4);
+
+  return (
+    <div className="pf">
+      <header className="pf-hero" style={{ background: cardBg(pipe.hue) }}>
+        <span className="hero-glyph"><Glyph kind={pipe.kind} size={220} /></span>
+        <div className="pf-hero-top">
+          <Link to="/pipeline-first" className="icon-btn on-art" label="Back"><Icon name="back" /></Link>
+        </div>
+        <div className="pf-hero-body">
+          <h1 className="display small">{pipe.name}</h1>
+          <p className="hero-sub">{pipe.tagline}</p>
+          <div className="hero-meta">
+            <AvatarStack people={featured} />
+            <span>{members.length} people</span>
+          </div>
+        </div>
+      </header>
+
+      <nav className="tabs" role="tablist">
+        {(['updates', 'members', 'opportunities'] as Tab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? 'is-on' : ''}`} onClick={() => setTab(t)}>
+            {t === 'updates' ? 'Updates' : t === 'members' ? 'People' : 'Opportunities'}
+          </button>
+        ))}
+      </nav>
+
+      <main className="pf-main">
+        {tab === 'updates' && (
+          <>
+            <form className="composer" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { addAsk(id, draft.trim()); setDraft(''); } }}>
+              <Avatar person={JOHN} size={36} />
+              <input className="input" placeholder={`Ask ${pipe.name} for help or an introduction`} value={draft}
+                onChange={(e) => setDraft(e.target.value)} aria-label="Ask the community" />
+              <button className="btn btn-primary compact" disabled={!draft.trim()}>Ask</button>
+            </form>
+            <ul className="posts">
+              {feed.map((post) => {
+                const a = PEOPLE_BY_ID[post.author];
+                const hs = (post.helpers ?? []).map((h) => PEOPLE_BY_ID[h]);
+                const on = helped.has(post.id);
+                return (
+                  <li key={post.id} className="post fade-up">
+                    <button className="post-head" onClick={() => a.id !== JOHN_ID && onPerson(a.id)}>
+                      <Avatar person={a} size={40} />
+                      <span><strong>{a.name}</strong><span className="fine">{subtitle(a)} · {post.ago === 'now' ? 'now' : `${post.ago} ago`}</span></span>
+                      <span className={`kind kind-${post.kind}`}>{post.kind === 'ask' ? 'Ask' : post.kind === 'win' ? 'Win' : post.kind === 'event' ? 'Event' : 'Update'}</span>
+                    </button>
+                    <p className="post-text">{post.text}</p>
+                    {post.author !== JOHN_ID && (
+                      <div className="post-foot">
+                        {hs.length > 0 && <span className="fine"><AvatarStack people={hs} size={20} /> &nbsp;{hs.length} offered to help</span>}
+                        <button className={`chip ${on ? 'solid' : ''}`} onClick={() => toggleHelp(post.id)}>
+                          {on ? <><Icon name="check" size={14} /> Interested</> : post.kind === 'ask' ? 'I can help' : 'Interested'}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+
+        {tab === 'members' && (
+          <>
+            <div className="filters">
+              <input className="input" placeholder="Search by name, company, interest" value={q} onChange={(e) => setQ(e.target.value)} />
+              <div className="seg" role="group" aria-label="Sort">
+                {([['closest', 'Closest'], ['help', 'Helpful'], ['recent', 'Newest']] as [Sort, string][]).map(([k, l]) => (
+                  <button key={k} className={sort === k ? 'is-on' : ''} onClick={() => setSort(k)}>{l}</button>
+                ))}
+              </div>
+            </div>
+            <ul className="people">
+              {shown.map((p) => (
+                <li key={p.id}>
+                  <button className="person" onClick={() => onPerson(p.id)}>
+                    <Avatar person={p} size={46} />
+                    <span className="person-main">
+                      <strong>{p.name}</strong>
+                      <span className="fine">{subtitle(p)}</span>
+                      <span className="fine">{p.gradYear ? `Class of ${p.gradYear} · ` : ''}{HELP_LABEL[p.help]}</span>
+                    </span>
+                    <Dots n={p.bond} />
+                  </button>
+                </li>
+              ))}
+              {!shown.length && <p className="muted">No one matches that search.</p>}
+            </ul>
+          </>
+        )}
+
+        {tab === 'opportunities' && (
+          <ul className="opps">
+            {opps.length === 0 && <p className="muted">No open opportunities right now.</p>}
+            {opps.map((o) => {
+              const a = PEOPLE_BY_ID[o.by];
+              return (
+                <li key={o.id}>
+                  <button className="opp" onClick={() => onPerson(a.id)}>
+                    <span className="kind kind-ask">{o.type}</span>
+                    <strong className="opp-title">{o.title}</strong>
+                    <span className="fine">{o.org}</span>
+                    <span className="opp-text">{o.text}</span>
+                    <span className="opp-by"><Avatar person={a} size={24} /> <span className="fine">via {a.name}</span></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </main>
+    </div>
+  );
+}
