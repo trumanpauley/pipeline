@@ -48,7 +48,7 @@ export function NetworkFormed({ community, reward, credited, onDone }: {
   return (
     <main className="formed" role="status" aria-live="polite" onClick={onDone} data-testid="network-formed">
       <div className="formed-glow" aria-hidden="true" />
-      <svg className="formed-logo" viewBox="10.5 14.3 185.3 56.6" aria-hidden="true">
+      <svg className="formed-logo" viewBox="35.5 46.9 111.3 44.6" aria-hidden="true">
         <defs>
           <linearGradient id="formed-arc" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0" stopColor="#5E74D4" /><stop offset="1" stopColor="#BCCBFF" />
@@ -58,10 +58,10 @@ export function NetworkFormed({ community, reward, credited, onDone }: {
           </filter>
         </defs>
         <g className="formed-pulse">
-          <path className="formed-arc" pathLength={1} d="M26.5 56.9 Q103.1 -0.3 179.8 56.9" fill="none" stroke="url(#formed-arc)" strokeWidth="2.6" strokeLinecap="round" />
-          <circle className="formed-node n1" cx="26.5" cy="56.9" r="5.2" fill="#6C82DA" />
-          <circle className="formed-node n2" cx="103.1" cy="28.3" r="6.5" fill="#B3C2FF" />
-          <circle className="formed-node n3" cx="179.8" cy="56.9" r="8" fill="#FFFFFF" filter="url(#formed-blur)" />
+          <path className="formed-arc" pathLength={1} d="M51.5 77.6 Q91.2 44.3 130.8 77.6" fill="none" stroke="url(#formed-arc)" strokeWidth="2.6" strokeLinecap="round" />
+          <circle className="formed-node n1" cx="51.5" cy="77.6" r="4.9" fill="#6C82DA" />
+          <circle className="formed-node n2" cx="91.2" cy="60.9" r="5.5" fill="#B3C2FF" />
+          <circle className="formed-node n3" cx="130.8" cy="77.6" r="6.5" fill="#FFFFFF" filter="url(#formed-blur)" />
         </g>
       </svg>
       <h1 className="formed-title">You just strengthened your Pipeline.</h1>
