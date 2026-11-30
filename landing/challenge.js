@@ -150,7 +150,7 @@
       return;
     }
     setStatus('', '');
-    els.toggle.hidden = !board.rows.length;
+    els.toggle.hidden = true;   // the per-contributor view would reveal group sizes, so it stays off
 
     // Remember where rows are, so they glide to their new place.
     var before = {};
@@ -162,9 +162,8 @@
       var li = rowsByName[r.name] || (rowsByName[r.name] = makeRow(r.name));
       li.classList.toggle('is-lead', r.rank === 1 && board.rows.length > 1);
       li.querySelector('.ch-rank').textContent = r.rank;
-      li.querySelector('.ch-meta').textContent = view === 'per'
-        ? fmt(r.karma) + ' karma · ' + r.contributors + (r.contributors === 1 ? ' contributor' : ' contributors')
-        : r.contributors + (r.contributors === 1 ? ' contributor' : ' contributors') + ' · ' + fmt(r.per, 1) + ' per contributor';
+      // Group sizes are deliberately not shown: the board ranks by total karma only.
+      li.querySelector('.ch-meta').textContent = '';
       li.querySelector('.ch-unit').textContent = view === 'per' ? 'per contributor' : 'karma';
       countUp(li.querySelector('.ch-num'), view === 'per' ? Math.round(r.per * 10) / 10 : r.karma, view === 'per' ? 1 : 0);
       li.querySelector('.ch-bar').style.setProperty('--p', firstPaint && !reduceMotion ? 0 : Math.max(r.share, r.value > 0 ? 0.04 : 0));
