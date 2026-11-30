@@ -36,7 +36,7 @@ export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: stri
     return (
       <div className="pf"><main className="pf-main">
         <p className="muted">That Pipeline is not in your list.</p>
-        <Link to="/pipeline-first" className="btn btn-primary inline">Back to My Pipelines</Link>
+        <Link to="/" className="btn btn-primary inline">Back to My Pipelines</Link>
       </main></div>
     );
   }
@@ -48,7 +48,7 @@ export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: stri
       <header className="pf-hero" style={{ background: cardBg(pipe.hue) }}>
         <span className="hero-glyph"><Glyph kind={pipe.kind} size={220} /></span>
         <div className="pf-hero-top">
-          <Link to="/pipeline-first" className="icon-btn on-art" label="Back"><Icon name="back" /></Link>
+          <Link to="/" className="icon-btn on-art" label="Back"><Icon name="back" /></Link>
         </div>
         <div className="pf-hero-body">
           <h1 className="display small">{pipe.name}</h1>

@@ -1,18 +1,20 @@
-import { usePath } from './lib/router';
+import { useEffect } from 'react';
+import { navigate, usePath } from './lib/router';
 import { StoreProvider } from './lib/store';
-import { Select } from './pages/Select';
-import { Placeholder } from './pages/Placeholder';
 import { PipelineFirst } from './pages/pipelineFirst';
 
 export default function App() {
   const path = usePath();
-  const root = path.split('/')[1] ?? '';
+
+  // Links from the earlier multi-prototype version: /pipeline-first[/id] → /[pipelines/id]
+  useEffect(() => {
+    const m = path.match(/^\/pipeline-first(?:\/([a-z0-9-]+))?$/);
+    if (m) navigate(m[1] ? `/pipelines/${m[1]}` : '/', true);
+  }, [path]);
 
   return (
     <StoreProvider>
-      {root === 'pipeline-first' ? <PipelineFirst />
-        : root === 'search-first' || root === 'grid-first' || root === 'assistant-first' ? <Placeholder slug={root} />
-          : <Select />}
+      <PipelineFirst />
     </StoreProvider>
   );
 }

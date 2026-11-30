@@ -17,7 +17,7 @@ export function Home({
   return (
     <div className="pf">
       <header className="pf-top">
-        <Link to="/pipeline-first" className="pf-brand"><img src="/logo-mark.svg" alt="Pipeline" /></Link>
+        <Link to="/" className="pf-brand"><img src="/logo-mark.svg" alt="Pipeline" /></Link>
         <div className="pf-actions">
           <button className="icon-btn" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
           <button className="icon-btn bell" onClick={onNotices} aria-label={`Notifications${unread ? `, ${unread} new` : ''}`}>
@@ -48,7 +48,7 @@ export function Home({
               const author = latest && PEOPLE_BY_ID[latest.author];
               const fresh = posts.filter((x) => x.pipeline === p.id && x.ago !== undefined && /^(\d+h|now)$/.test(x.ago)).length;
               return (
-                <Link key={p.id} to={`/pipeline-first/${p.id}`} className="card fade-up">
+                <Link key={p.id} to={`/pipelines/${p.id}`} className="card fade-up">
                   <div className="card-art" style={{ background: cardBg(p.hue), animationDelay: `${i * 50}ms` }}>
                     <span className="card-glyph"><Glyph kind={p.kind} size={92} /></span>
                     {fresh > 0 && <span className="card-badge">{fresh} new</span>}
