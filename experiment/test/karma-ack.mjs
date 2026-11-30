@@ -84,6 +84,9 @@ ok(/target="_blank"/.test(comp) && /rel="noopener noreferrer"/.test(comp), 'the 
 ok(/Karma Earned/.test(comp) && /karma-progress/.test(comp) && !/Karma waiting/i.test(comp), 'earned wording only on the finished card; the pending card never says earned');
 const pending = comp.slice(comp.indexOf('export function KarmaProgressCard'));
 ok(!/Earned/.test(pending), 'the pending card never claims karma is earned');
+const code = comp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+ok((code.match(/your Pipeline/g) ?? []).length === 3, '"your Pipeline" appears only as the fallback when a group has no name (helper + two bold-name lines), never as the default wording');
+ok(/How does \$\{who\} rank\?/.test(code) && /Keep strengthening \$\{who\}/.test(code) && /Grow \$\{who\}/.test(code), 'rank title, "keep strengthening" and the pending headline all name the group');
 ok(/variant="completion"/.test(fs.readFileSync(path.join(root, 'src/components/Completion.tsx'), 'utf8')), 'the completion screen shows the Challenge link');
 
 console.log('\nRead-only');

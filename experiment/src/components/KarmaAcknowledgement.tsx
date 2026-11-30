@@ -24,15 +24,18 @@ function useCountUp(to: number, delayMs: number, durationMs = 900) {
   return n;
 }
 
+/** How the group is named in a sentence: the group's own Pipeline, or "your Pipeline" if it has no name. */
+const whoLabel = (community: string | null) => (community ? `the ${community} Pipeline` : 'your Pipeline');
+
 /**
- * "How does your Pipeline rank?" Opens in a new tab so nobody loses their place in the experiment.
+ * "How does <the group's> Pipeline rank?" Opens in a new tab so nobody loses their place in the experiment.
  * On the home screen it is a quiet text link (the invitation buttons stay the main actions); on the
  * completion screen, where nothing else is competing, it is a regular secondary button.
  */
-function RankLink({ variant }: { variant: 'home' | 'completion' }) {
+function RankLink({ variant, who }: { variant: 'home' | 'completion'; who: string }) {
   return (
     <div className="karma-rank" data-testid="karma-rank">
-      <p className="karma-rank-title">How does your Pipeline rank?</p>
+      <p className="karma-rank-title">{`How does ${who} rank?`}</p>
       <p className="karma-sub">See how your community compares to other Pipelines.</p>
       <a
         className={variant === 'completion' ? 'btn btn-secondary karma-link' : 'karma-rank-link'}
@@ -72,6 +75,8 @@ export function KarmaAcknowledgement({
   const shown = useCountUp(karma?.total ?? 0, Math.round(delay * 1000) + 250);
   if (!karma) return null;
 
+  // "the <group> Pipeline" when the group has a name, "your Pipeline" only when it doesn't.
+  const who = whoLabel(community);
   const hasMore = Boolean(more && (more.moreQuestions !== null || more.perOpenedInvite !== null || more.perReferral > 0));
 
   return (
@@ -93,7 +98,7 @@ export function KarmaAcknowledgement({
       {more && hasMore && (
         <div className="karma-more" data-testid="karma-more">
           <p className="karma-more-title">More karma to earn</p>
-          <p className="karma-sub">Keep strengthening your Pipeline.</p>
+          <p className="karma-sub">{`Keep strengthening ${who}.`}</p>
           <ul className="karma-more-list">
             {more.moreQuestions !== null && (
               <li data-testid="karma-more-questions"><b>+{more.moreQuestions}</b><span>Answer a few more questions</span></li>
@@ -106,7 +111,7 @@ export function KarmaAcknowledgement({
         </div>
       )}
 
-      <RankLink variant={variant} />
+      <RankLink variant={variant} who={who} />
     </section>
   );
 }
@@ -121,9 +126,10 @@ export function KarmaProgressCard({ state }: { state: MyState | null }) {
   const community = useMemo(() => communityLabel(state), [state]);
   if (!prog) return null;
   const links = prog.linksNeeded === 1 ? 'one more link' : 'two links';
+  const who = whoLabel(community);
   return (
     <section className="karma-ack karma-progress fade-up" data-testid="karma-progress" aria-label="Karma to earn">
-      <h2 className="karma-title">Grow your Pipeline.</h2>
+      <h2 className="karma-title">{`Grow ${who}.`}</h2>
       <p className="karma-score">
         <span className="karma-num karma-num-pending" aria-hidden="true">+{prog.reward}</span>
         <span className="karma-unit" aria-hidden="true">Karma to earn</span>
@@ -133,7 +139,7 @@ export function KarmaProgressCard({ state }: { state: MyState | null }) {
         Send {links} to earn it for {community ? <>the <strong>{community}</strong> Pipeline</> : 'your Pipeline'}.
       </p>
       <p className="karma-sub">{`Every invitation someone opens earns it +${KARMA_WEIGHTS.invitation_opened} more.`}</p>
-      <RankLink variant="home" />
+      <RankLink variant="home" who={who} />
     </section>
   );
 }
