@@ -14,7 +14,7 @@ import { CommunityOverlay } from '../components/Community';
 import { CompletionOverlay } from '../components/Completion';
 import { KarmaSummary } from '../components/KarmaAcknowledgement';
 import { NetworkFormed } from '../components/NetworkFormed';
-import { communityLabel, KARMA_WEIGHTS, inviteKarma } from '../lib/karma';
+import { communityLabel, KARMA_WEIGHTS, inviteKarma, myKarma } from '../lib/karma';
 import { AbcFlow } from '../components/Abc';
 import { AbcV2Flow } from '../components/AbcV2';
 import { SaveNetworkOverlay } from '../components/SaveNetwork';
@@ -175,7 +175,7 @@ function Home({ session }: { session: Session }) {
   // Right after the first questions (and the ABC questions, if they get them): the animation, then this screen.
   const abcOpen = Boolean(abc?.eligible || abcV2?.eligible);
   if (justJoined && state.participant && !animDone && !abcOpen) {
-    return <NetworkFormed community={communityLabel(state)} reward={KARMA_WEIGHTS.completed_response} onDone={finishAnim} />;
+    return <NetworkFormed community={communityLabel(state)} reward={KARMA_WEIGHTS.completed_response} credited={myKarma(state) !== null} onDone={finishAnim} />;
   }
 
   const p = state.participant;

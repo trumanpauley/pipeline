@@ -104,6 +104,7 @@ psql('supabase/migrations/018_launch_updates.sql');
 psql('supabase/migrations/019_broadcast_links.sql');
 psql('supabase/migrations/020_broadcast_sender_name.sql');
 psql('supabase/migrations/021_abc_v2.sql');
+psql('supabase/migrations/025_group_requests.sql');
 {
   // SQL is pasted into the Supabase editor from a browser, which drops invisible characters:
   // the migrations must not rely on any (013 fixed one that broke every name check).
@@ -357,14 +358,16 @@ async function completeJoin(page, name, { consentBox = false } = {}) {
 async function joinViaLink(page, link, name, opts) {
   const t0 = Date.now();
   const method = await startJoin(page, link, name, opts);
-  // New joiners see the ~2 second "you strengthened your Pipeline" animation first (after any ABC questions), then home.
+  // New joiners see the ~3.8 second "you strengthened your Pipeline" animation first (after any ABC questions), then home.
   const anim = page.locator('[data-testid="network-formed"]');
   await Promise.race([anim.waitFor(), page.locator('.home').waitFor()]);
   const sawAnimation = (await anim.count()) > 0;
   if (sawAnimation && opts?.shots) {
     // (screenshots of the animation while it plays: network forming, then the finished frame)
-    await page.waitForTimeout(600); await shot(page, '04a-network-forming');
-    await page.waitForTimeout(1000); await shot(page, '04b-network-formed');
+    await page.waitForTimeout(900); await shot(page, '04a-network-forming');
+    await page.waitForTimeout(1900); await shot(page, '04b-network-formed');
+    const sub = await page.locator('.formed-sub').textContent().catch(() => '');
+    if (!/^Ready to add to /.test(sub || '')) throw new Error('animation must not claim karma was added before it is credited: ' + sub);
   }
   await page.locator('.home').waitFor();
   return { method, sawAnimation, seconds: (Date.now() - t0) / 1000 };
@@ -2520,6 +2523,24 @@ try {
       await adminPage.getByRole('heading', { name: 'Launch analytics' }).waitFor();
       await adminPage.screenshot({ path: path.join(SHOTS, '72-admin-launch.png'), fullPage: true });
       await una.close(); await wes.close();
+    }
+
+
+    // 10b. Group requests from the website: public submit, admin review
+    {
+      const sub = await rpcAs(null, 'submit_group_request', { p_group_name: 'Test Rowing Club', p_description: 'A rowing club with about forty members.', p_email: 'cox@example.com' });
+      ok(sub.status === 200 && sub.body.ok === true, 'a visitor can submit a group request');
+      ok((await rpcAs(null, 'admin_group_requests')).status >= 400, 'visitors cannot list group requests');
+      ok((await rpcAs(await jwtOf(alicePage), 'admin_group_requests')).status >= 400, 'ordinary participants cannot list group requests');
+      await adminPage.getByRole('tab', { name: 'Group Requests' }).click();
+      const card = adminPage.getByTestId('group-request').filter({ hasText: 'Test Rowing Club' });
+      await card.waitFor();
+      ok((await card.textContent()).includes('cox@example.com'), 'admin sees the request with its email');
+      await card.getByLabel('Status').selectOption('contacted');
+      await adminPage.waitForFunction(() => document.querySelector('[data-testid="group-request"] select')?.value === 'contacted');
+      const [row] = await q(`select status, status_updated_at from group_requests where group_name = 'Test Rowing Club'`);
+      ok(row.status === 'contacted' && row.status_updated_at, 'changing the status is saved');
+      await shot(adminPage, '73-admin-group-requests');
     }
 
     // 11. Erasure covers every experiment

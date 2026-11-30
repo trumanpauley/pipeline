@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { abcModeOf, adminErrorText, api, inviteUrl, shareText, SEED_TYPES, type SeedType, type AbcMode, type AbcNameMode, type AbcV2Question, type AbcV2Scenario, type AdminAbcV2Stats, type IntermediaryType, type AbcState, type AdminAbcStats, type AdminAccountStats, type AdminCommunityStats, type AdminMethodStats, type AdminFeedbackList, type AdminLaunchAnalytics, type AdminOverview, type AdminWaitlistOverview, type Ratio, REFERRAL_KIND_LABEL, type Experiment, type ExperimentDetail, type ExperimentInfo } from '../lib/api';
+import { abcModeOf, adminErrorText, api, inviteUrl, shareText, SEED_TYPES, type SeedType, type AbcMode, type AbcNameMode, type AbcV2Question, type AbcV2Scenario, type AdminAbcV2Stats, type IntermediaryType, type AbcState, type AdminAbcStats, type AdminAccountStats, type AdminCommunityStats, type AdminMethodStats, type AdminFeedbackList, type AdminLaunchAnalytics, type AdminOverview, type AdminWaitlistOverview, type GroupRequest, type GroupRequestStatus, type Ratio, REFERRAL_KIND_LABEL, type Experiment, type ExperimentDetail, type ExperimentInfo } from '../lib/api';
 import { AbcFlow } from '../components/Abc';
 import { AbcV2Flow, DEFAULT_V2_SCENARIOS, previewV2State, renderV2, withV2Defaults } from '../components/AbcV2';
 import { CLOSENESS_LABELS, COMFORT_QUESTION, ClosenessMeter, PRIVATE_NOTE, ScaleQuestion } from '../components/Relationship';
@@ -104,7 +104,7 @@ export function AdminPage({ session }: { session: Session | null }) {
 
   const t = data.totals;
   const group = groups.find((g) => g.id === tab) ?? null;
-  const special = tab === 'waitlist' || tab === 'feedback';
+  const special = tab === 'waitlist' || tab === 'feedback' || tab === 'requests';
   const inv = data.invitations;
 
   return (
@@ -127,6 +127,9 @@ export function AdminPage({ session }: { session: Session | null }) {
         <button role="tab" aria-selected={tab === 'waitlist'} className={`chip ${tab === 'waitlist' ? 'is-active' : ''}`} onClick={() => setTab('waitlist')}>
           Waitlist
         </button>
+        <button role="tab" aria-selected={tab === 'requests'} className={`chip ${tab === 'requests' ? 'is-active' : ''}`} onClick={() => setTab('requests')}>
+          Group Requests
+        </button>
         <button role="tab" aria-selected={tab === 'feedback'} className={`chip ${tab === 'feedback' ? 'is-active' : ''}`} onClick={() => setTab('feedback')}>
           Feedback
         </button>
@@ -142,6 +145,8 @@ export function AdminPage({ session }: { session: Session | null }) {
           <WaitlistPanel stats={wstats} />
           {cstats && <CommunityPanel stats={cstats} />}
         </>
+      ) : tab === 'requests' ? (
+        <GroupRequestsPanel />
       ) : tab === 'feedback' ? (
         <FeedbackPanel groups={groups} refreshKey={version} />
       ) : group ? (
@@ -1774,6 +1779,70 @@ function FeedbackPanel({ groups, refreshKey }: { groups: Experiment[]; refreshKe
 }
 
 /** One waitlist: the Pipeline website and the end of the experiment together, de-duplicated by email. */
+const REQUEST_STATUSES: { value: GroupRequestStatus; label: string }[] = [
+  { value: 'pending', label: 'Pending' }, { value: 'contacted', label: 'Contacted' },
+  { value: 'approved', label: 'Approved' }, { value: 'declined', label: 'Declined' },
+];
+
+/** Groups that asked, on pipeline-networking.com, to be added to Pipeline. */
+function GroupRequestsPanel() {
+  const [rows, setRows] = useState<GroupRequest[] | null>(null);
+  const [filter, setFilter] = useState<'all' | GroupRequestStatus>('all');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api.adminGroupRequests().then(setRows).catch(() => setError('Not available yet. Run supabase/migrations/025_group_requests.sql in the Supabase SQL editor, then refresh.'));
+  }, []);
+  useEffect(load, [load]);
+
+  const setStatus = async (r: GroupRequest, status: GroupRequestStatus) => {
+    setSaving(r.id);
+    try { await api.adminSetGroupRequestStatus(r.id, status); load(); } catch { setError('Could not update that request. Try again.'); }
+    setSaving(null);
+  };
+  const saveNote = async (r: GroupRequest, note: string) => {
+    if ((r.admin_note ?? '') === note.trim()) return;
+    try { await api.adminSetGroupRequestStatus(r.id, r.status, note); load(); } catch { setError('Could not save that note.'); }
+  };
+  const count = (s: GroupRequestStatus) => (rows ?? []).filter((r) => r.status === s).length;
+  const shown = (rows ?? []).filter((r) => filter === 'all' || r.status === filter);
+
+  return (
+    <Panel title="Group Requests" note="Groups that asked to join Pipeline from the website. Only admins can see these.">
+      {error && <p className="muted small" role="alert">{error}</p>}
+      {rows && (
+        <>
+          <div className="chips" role="group" aria-label="Filter by status">
+            <button className={`chip ${filter === 'all' ? 'is-active' : ''}`} onClick={() => setFilter('all')}>All ({rows.length})</button>
+            {REQUEST_STATUSES.map((s) => (
+              <button key={s.value} className={`chip ${filter === s.value ? 'is-active' : ''}`} onClick={() => setFilter(s.value)}>{s.label} ({count(s.value)})</button>
+            ))}
+          </div>
+          {shown.length === 0 ? <p className="muted small">No requests here yet.</p> : shown.map((r) => (
+            <article key={r.id} className="card" style={{ marginTop: 12 }} data-testid="group-request">
+              <h3 style={{ margin: 0 }}>{r.group_name}</h3>
+              <p className="muted small" style={{ margin: '4px 0' }}>
+                <a href={`mailto:${r.email}`}>{r.email}</a> · {new Date(r.created_at).toLocaleString()}
+              </p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{r.description}</p>
+              <label className="small muted" htmlFor={`gr-st-${r.id}`}>Status </label>
+              <select id={`gr-st-${r.id}`} value={r.status} disabled={saving === r.id} onChange={(e) => setStatus(r, e.target.value as GroupRequestStatus)}>
+                {REQUEST_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <input
+                aria-label={`Private note for ${r.group_name}`} placeholder="Private note (optional)" maxLength={1000}
+                defaultValue={r.admin_note ?? ''} onBlur={(e) => saveNote(r, e.target.value)}
+                style={{ display: 'block', width: '100%', marginTop: 8 }}
+              />
+            </article>
+          ))}
+        </>
+      )}
+      {!rows && !error && <p className="muted small">Loading…</p>}
+    </Panel>
+  );
+}
+
 function WaitlistPanel({ stats: w }: { stats: AdminWaitlistOverview | null }) {
   if (!w) {
     return (

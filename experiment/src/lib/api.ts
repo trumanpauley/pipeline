@@ -96,6 +96,12 @@ export interface AdminCommunityStats {
 }
 
 /** One waitlist across the landing page and the end of the experiment (admin only). */
+export type GroupRequestStatus = 'pending' | 'contacted' | 'approved' | 'declined';
+export interface GroupRequest {
+  id: string; group_name: string; description: string; email: string;
+  status: GroupRequestStatus; admin_note: string | null; created_at: string; status_updated_at: string | null;
+}
+
 export interface AdminWaitlistOverview {
   unique_total: number;
   landing_total: number;
@@ -604,6 +610,9 @@ export const api = {
     rpc('update_community_preferences', { p_research_invites: researchInvites, p_updates: updates }),
   dismissCommunityPrompt: () => rpc('dismiss_community_prompt'),
   adminCommunityStats: () => rpc<AdminCommunityStats>('admin_community_stats'),
+  adminGroupRequests: () => rpc<GroupRequest[]>('admin_group_requests'),
+  adminSetGroupRequestStatus: (id: string, status: GroupRequestStatus, note?: string | null) =>
+    rpc('admin_set_group_request_status', { p_id: id, p_status: status, p_note: note ?? null }),
   adminWaitlistOverview: () => rpc<AdminWaitlistOverview>('admin_waitlist_overview'),
   adminAccountStats: () => rpc<AdminAccountStats>('admin_account_stats'),
   deleteMyData: () => rpc('delete_my_data'),
