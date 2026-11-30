@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Tiny History-API router. Real paths, so /pipeline-first etc. work on Vercel. */
+/** Tiny History-API router. Real paths, so /pipelines/:id works on refresh on Vercel. */
 export function navigate(path: string, replace = false) {
   if (path === window.location.pathname) return;
   window.history[replace ? 'replaceState' : 'pushState'](null, '', path);

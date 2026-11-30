@@ -42,7 +42,7 @@ export function SearchOverlay({ onClose, onPerson }: { onClose: () => void; onPe
           <section className="stack-s">
             <p className="eyebrow">Pipelines</p>
             {pipes.map((p) => (
-              <button key={p.id} className="result" onClick={() => { onClose(); navigate(joined.includes(p.id) ? `/pipeline-first/${p.id}` : '/pipeline-first'); }}>
+              <button key={p.id} className="result" onClick={() => { onClose(); navigate(joined.includes(p.id) ? `/pipelines/${p.id}` : '/'); }}>
                 <span className="result-glyph" style={{ background: `linear-gradient(135deg, hsl(${p.hue[0]} 55% 40%), hsl(${p.hue[1]} 55% 24%))` }}><Glyph kind={p.kind} size={22} /></span>
                 <span><strong>{p.name}</strong><span className="fine">{membersOf(p.id).length} people{joined.includes(p.id) ? '' : ' · not joined'}</span></span>
               </button>

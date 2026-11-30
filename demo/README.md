@@ -15,7 +15,8 @@ Create a new Vercel project with **Root Directory = `demo`**, then add the domai
 `vercel.json` rewrites every path to `index.html` so `/pipeline-first` etc. work on refresh.
 
 ## Routes
-`/` selection page · `/pipeline-first` (built) · `/search-first`, `/grid-first`, `/assistant-first` (placeholders)
+`/` My Pipelines (home) · `/pipelines/:id` a single Pipeline, e.g. `/pipelines/baseball`.
+Old `/pipeline-first` links redirect to `/`.
 
 ## Shared data (`src/data`)
 - `people.ts` — John Harvard + 50 fictional profiles (same identity in every Pipeline)
