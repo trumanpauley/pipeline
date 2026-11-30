@@ -358,7 +358,7 @@ async function completeJoin(page, name, { consentBox = false } = {}) {
 async function joinViaLink(page, link, name, opts) {
   const t0 = Date.now();
   const method = await startJoin(page, link, name, opts);
-  // New joiners see the ~3.8 second "you strengthened your Pipeline" animation first (after any ABC questions), then home.
+  // New joiners see the ~7 second "you strengthened your Pipeline" animation first (after any ABC questions), then home.
   const anim = page.locator('[data-testid="network-formed"]');
   await Promise.race([anim.waitFor(), page.locator('.home').waitFor()]);
   const sawAnimation = (await anim.count()) > 0;

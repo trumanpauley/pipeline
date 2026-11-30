@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 const reducedMotion = () =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-/** Total length of the moment. Tap anywhere to continue sooner. */
-const TOTAL_MS = 3800;
-const REDUCED_MS = 2000;
+/** Longest the moment stays. Tap anywhere to continue sooner. */
+const TOTAL_MS = 7000;
+const REDUCED_MS = 4000;
 /** The number counts up between these points on the timeline. */
 const COUNT_FROM = 2200;
 const COUNT_MS = 800;
@@ -67,6 +67,7 @@ export function NetworkFormed({ community, reward, credited, onDone }: {
       <h1 className="formed-title">You just strengthened your Pipeline.</h1>
       <p className="formed-karma" aria-label={`Plus ${reward} karma`}><b aria-hidden="true">+{shown}</b> Karma</p>
       <p className="formed-sub">{credited ? 'Added to' : 'Ready to add to'} {group}</p>
+      <p className="formed-hint" aria-hidden="true">Tap to continue</p>
     </main>
   );
 }
