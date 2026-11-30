@@ -863,6 +863,20 @@ The test drops and recreates the `px` database at that URL.
 
 A *broadcast* seed link is made to be posted once in a group chat and used by many people. The link never gets used up: the first time someone opens it they get their own private copy, so people never share progress and nobody is told the link "has already been used". Personal seeds and referral links still work once. In Admin, a broadcast link shows as "Reusable" with how many people opened it and joined.
 
+### Seed, Group Chat and Broadcast links (migration 024)
+
+In Admin → Seed links there are three ways to send the experiment out:
+
+- **Seed**: a personalized, single-use invitation for one person. Unchanged.
+- **Group Chat**: the reusable link for groups where people probably know the sender (this is what was called "Broadcast" before). Existing Group Chat links, and every link already sent, work exactly as before.
+- **Broadcast**: one reusable, community-wide link for mass distribution (for example an email chain) where people may not know whoever sent it. It shows no sender name (the admin label is internal only) and needs ABC V2 with a shared group set on the experiment.
+
+People who enter through a Broadcast link confirm their community and onboard as usual but skip the relationship-with-sender questions. Their ABC questions use "Someone {group} whom you personally know introduces you to Jane/John." for the third situation (the same person and request as the other two). They then get two ordinary invitation links, and everyone they invite goes through the original survey, including the relationship questions about their inviter. Everyone shares the same community Pipeline and karma score.
+
+In the data, Broadcast joiners have `invitations.kind = 'seed_direct_broadcast'` and ABC rows with `link_kind = 'seed_direct_broadcast'`, `intermediary_type = 'community_member'` and a blank (never zero) `connection_strength`. They are left out of every relationship-strength calculation and shown in their own row and block in the ABC V2 analytics.
+
+Rollback: `supabase/rollback/024_direct_broadcast_links_rollback.sql` (revoke any Broadcast links first; see the header). Equivalence and behaviour checks for a scratch Postgres are in `test/sql/`.
+
 ### Sender names on broadcast links (migration 020)
 
 A broadcast link can say who it's from. In Admin → Seed links, choose **Broadcast seed** and fill in the optional **Sender name** (e.g. "Ryan Mooney"); the teammate posts the one link in their group chat, and everyone who opens it sees "Ryan" on the invitation and, if the experiment asks relationship questions, answers them about Ryan. Leave the name empty for an anonymous broadcast link, as before.

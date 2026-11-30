@@ -212,10 +212,14 @@ export function previewV2State(opts: {
   const warm = intermediary.type !== 'none';
   const order = opts.order.filter((q) => q !== 'warm' || warm);
   const r = (t: string) => renderV2(t, opts.name, intermediary.name, e.abc_v2_group ?? '');
+  // A Broadcast link has no named introducer: a fellow community member the person knows personally (as on the server).
+  const warmContact = intermediary.type === 'community_member'
+    ? ((g as { community_contact?: string }).community_contact?.trim() || 'Someone {group} whom you personally know introduces you to {name}.')
+    : g.warm_contact;
   const questions: AbcV2State['questions'] = {
     university: { scenario: r(g.university), contact: r(g.direct_contact), question: QUESTION },
     shared_group: { scenario: r(g.group), contact: r(g.direct_contact), question: QUESTION },
-    ...(warm ? { warm: { scenario: r(g.group), contact: r(g.warm_contact), question: QUESTION } } : {}),
+    ...(warm ? { warm: { scenario: r(g.group), contact: r(warmContact), question: QUESTION } } : {}),
   };
   return {
     eligible: true, version: 'v2', name: opts.name, order, questions, answers: opts.answers,
