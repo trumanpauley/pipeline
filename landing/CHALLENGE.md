@@ -42,6 +42,7 @@ Everything is read inside the one function; the public key still cannot read any
 ## Privacy and access
 - Returns only: community name, and counts. No names, emails, ids, links, timestamps, relationship-strength or ABC answers.
 - **Allowlist enforced in the database**, by experiment id, inside the function. It ships **empty**, so nothing is public until you add ids.
+- The page ranks by total karma only and never shows how many people are in a group (the per-contributor view is switched off).
 - Communities with fewer than 3 contributors return a name only (no counts), so a very small group can't reveal one person's activity.
 - `security definer`, `search_path = ''`, every reference fully qualified, no arguments, `stable`. Execute is granted to `anon` and `authenticated` only (revoked from `public`).
 
