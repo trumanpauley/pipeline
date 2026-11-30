@@ -80,6 +80,34 @@ export function karmaProgress(state: MyState | null | undefined): KarmaProgress 
   }
 }
 
+/**
+ * After finishing: the ways this person can still earn karma, taken from the same weights and the
+ * same rules the leaderboard uses. A row is null when it doesn't apply (the extra questions aren't
+ * offered or are already answered; the opened-invitation cap has been reached). Nothing here is
+ * earned or promised: it only describes what would count.
+ */
+export interface KarmaMore {
+  /** Extra questions (same +points as the leaderboard's "optional questions" row), or null. */
+  moreQuestions: number | null;
+  /** Each invitation someone opens, or null once the cap is reached. */
+  perOpenedInvite: number | null;
+  /** A friend you invite who completes it. Counted by the leaderboard, not on this screen. */
+  perReferral: number;
+}
+export function karmaMore(state: MyState | null | undefined, karma: MyKarma | null): KarmaMore | null {
+  try {
+    if (!karma) return null;
+    const questionsOpen = state?.abc?.eligible === true && state.abc.completed !== true;
+    return {
+      moreQuestions: questionsOpen ? KARMA_WEIGHTS.abc_completed : null,
+      perOpenedInvite: karma.invitationsOpened < MAX_OPENED_COUNTED ? KARMA_WEIGHTS.invitation_opened : null,
+      perReferral: KARMA_WEIGHTS.referral_completed,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** The community's public name, the way the leaderboard shows it. null = don't name one. */
 export function communityLabel(state: MyState | null | undefined): string | null {
   const e = state?.experiment;

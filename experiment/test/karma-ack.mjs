@@ -58,6 +58,17 @@ ok(karmaProgress({ participant: { reveal_level: 0 } }).reward === 10, 'reward is
 ok(karmaProgress({ participant: { reveal_level: 2 } }) === null && karmaProgress(null) === null && karmaProgress({ participant: {} }) === null, 'nothing once finished, or on bad state');
 ok(myKarma({ participant: { reveal_level: 1 } }) === null, 'waiting karma is never reported as earned');
 
+console.log('\nMore karma to earn: real rules only');
+const { karmaMore } = mod.exports;
+const k0 = (st) => karmaMore(st, myKarma(st));
+ok(karmaMore(null, null) === null && karmaMore({ participant: { reveal_level: 1 } }, myKarma({ participant: { reveal_level: 1 } })) === null, 'nothing "more to earn" before finishing');
+ok(k0(done({ abc: { eligible: true, completed: false } })).moreQuestions === KARMA_WEIGHTS.abc_completed, 'extra questions offered → their real weight (+5), not a made-up amount');
+ok(k0(done({ abc: { eligible: true, completed: true } })).moreQuestions === null, 'extra questions already answered → row hidden');
+ok(k0(done({ abc: { eligible: false, completed: false } })).moreQuestions === null && k0(done()).moreQuestions === null, 'extra questions not offered for this variant → row hidden');
+ok(k0(done()).perOpenedInvite === KARMA_WEIGHTS.invitation_opened, 'opened invitations → +2 each');
+ok(k0(done({ invitations: many })).perOpenedInvite === null, 'opened-invitation cap reached → row hidden');
+ok(k0(done()).perReferral === KARMA_WEIGHTS.referral_completed, 'referral row uses the real weight');
+
 console.log('\nCommunity name');
 ok(communityLabel({ experiment: { community_name: ' Harvard Baseball ', name: 'x' } }) === 'Harvard Baseball', 'uses the community name');
 ok(communityLabel({ experiment: { community_name: null, name: 'Harvard Baseball', is_default: false } }) === 'Harvard Baseball', 'falls back to the experiment name, as the leaderboard does');
@@ -65,6 +76,18 @@ ok(communityLabel({ experiment: { community_name: null, name: 'The Pipeline Expe
 ok(communityLabel({}) === null && communityLabel(null) === null, 'no experiment → no name');
 ok(!/Harvard|PSK|Owl|Fly/.test(fs.readFileSync(path.join(root, 'src/components/KarmaAcknowledgement.tsx'), 'utf8')), 'no community name is hard-coded in the component');
 ok(!/\+15/.test(fs.readFileSync(path.join(root, 'src/components/KarmaAcknowledgement.tsx'), 'utf8')), 'no karma amount is hard-coded in the component');
+
+console.log('\nCard wording and links');
+const comp = fs.readFileSync(path.join(root, 'src/components/KarmaAcknowledgement.tsx'), 'utf8');
+ok(!/ABC/i.test(comp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'the participant-facing card never says "ABC"');
+ok(/target="_blank"/.test(comp) && /rel="noopener noreferrer"/.test(comp), 'the Challenge link opens in a new tab, safely');
+ok(/Karma Earned/.test(comp) && /karma-progress/.test(comp) && !/Karma waiting/i.test(comp), 'earned wording only on the finished card; the pending card never says earned');
+const pending = comp.slice(comp.indexOf('export function KarmaProgressCard'));
+ok(!/Earned/.test(pending), 'the pending card never claims karma is earned');
+const code = comp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+ok((code.match(/your Pipeline/g) ?? []).length === 3, '"your Pipeline" appears only as the fallback when a group has no name (helper + two bold-name lines), never as the default wording');
+ok(/How does \$\{who\} rank\?/.test(code) && /Keep strengthening \$\{who\}/.test(code) && /Grow \$\{who\}/.test(code), 'rank title, "keep strengthening" and the pending headline all name the group');
+ok(/variant="completion"/.test(fs.readFileSync(path.join(root, 'src/components/Completion.tsx'), 'utf8')), 'the completion screen shows the Challenge link');
 
 console.log('\nRead-only');
 const files = ['src/lib/karma.ts', 'src/components/KarmaAcknowledgement.tsx'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');

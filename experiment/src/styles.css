@@ -879,3 +879,49 @@ a.early-card { text-decoration: none; }
 .karma-sub { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); max-width: 28em; }
 .karma-link { margin-top: 14px; width: 100%; }
 .karma-num-pending { opacity: 0.6; }
+
+/* Earned: a quiet green glow and a check, so it reads as an accomplishment. */
+.karma-earned {
+  border-color: rgba(127, 214, 164, 0.28);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(127, 214, 164, 0.16), transparent 62%), var(--surface);
+  animation-name: fadeUp, karmaGlow; animation-duration: 0.7s, 1.8s; animation-timing-function: var(--ease), ease-out;
+  animation-fill-mode: both, none;
+}
+@keyframes karmaGlow {
+  0% { box-shadow: 0 0 0 0 rgba(127, 214, 164, 0); }
+  35% { box-shadow: 0 0 34px 2px rgba(127, 214, 164, 0.22); }
+  100% { box-shadow: 0 0 0 0 rgba(127, 214, 164, 0); }
+}
+.karma-check {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--good); background: rgba(127, 214, 164, 0.14); border: 1px solid rgba(127, 214, 164, 0.4);
+  animation: karmaPop 0.5s var(--ease) both;
+}
+.karma-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: karmaDraw 0.45s 0.15s var(--ease) forwards; animation-delay: inherit; }
+@keyframes karmaPop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes karmaDraw { to { stroke-dashoffset: 0; } }
+.karma-unit-earned { color: var(--good); }
+
+/* Still to earn: lighter and dashed, so it reads as an opportunity rather than something already won. */
+.karma-more {
+  width: 100%; margin-top: 14px; padding: 12px 14px; display: grid; gap: 4px; text-align: left;
+  border: 1px dashed var(--line-strong); border-radius: 14px; background: rgba(255, 255, 255, 0.02);
+}
+.karma-more-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); }
+.karma-more .karma-sub { font-size: 13px; }
+.karma-more-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.karma-more-list li { display: flex; align-items: baseline; gap: 10px; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.karma-more-list b { min-width: 2.4em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+
+/* Ranking link: secondary to the invitation buttons. */
+.karma-rank { width: 100%; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; justify-items: center; gap: 2px; }
+.karma-rank-title { margin: 0; font-size: 14px; font-weight: 500; color: var(--text); }
+.karma-rank .karma-sub { font-size: 13px; }
+.karma-rank-link { margin-top: 4px; font-size: 14px; color: var(--accent); text-decoration: none; padding: 4px 0; }
+.karma-rank-link:hover, .karma-rank-link:focus-visible { text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .karma-earned { animation: none; }
+  .karma-check { animation: none; }
+  .karma-check path { animation: none; stroke-dashoffset: 0; }
+}
