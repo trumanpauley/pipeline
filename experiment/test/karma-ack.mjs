@@ -85,9 +85,26 @@ ok(/Karma Earned/.test(comp) && /karma-progress/.test(comp) && !/Karma waiting/i
 const pending = comp.slice(comp.indexOf('export function KarmaProgressCard'));
 ok(!/Earned/.test(pending), 'the pending card never claims karma is earned');
 const code = comp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-ok((code.match(/your Pipeline/g) ?? []).length === 3, '"your Pipeline" appears only as the fallback when a group has no name (helper + two bold-name lines), never as the default wording');
+ok((code.match(/your Pipeline/g) ?? []).length === 4, '"your Pipeline" appears only as the fallback when a group has no name (helper, two bold-name lines and the summary), never as the default wording');
 ok(/How does \$\{who\} rank\?/.test(code) && /Keep strengthening \$\{who\}/.test(code) && /Grow \$\{who\}/.test(code), 'rank title, "keep strengthening" and the pending headline all name the group');
 ok(/variant="completion"/.test(fs.readFileSync(path.join(root, 'src/components/Completion.tsx'), 'utf8')), 'the completion screen shows the Challenge link');
+
+console.log('\nInvitation karma (+2 only when a link was really opened)');
+const { inviteKarma } = mod.exports;
+const inv = (o) => ({ participant: { reveal_level: 0 }, max_invites: 2, invitations: o });
+ok(inviteKarma(inv([])).earned === 0 && inviteKarma(inv([])).potential === 4, 'no invitations yet → nothing earned, up to +4 possible');
+ok(inviteKarma(inv([{ id: 'a', shared_at: 'x', opened_at: null, status: 'created' }, { id: 'b', shared_at: 'x', opened_at: null, status: 'created' }])).earned === 0, 'shared or copied but not opened → nothing earned');
+ok(inviteKarma(inv([{ id: 'a', opened_at: 'x' }, { id: 'b', opened_at: null }])).earned === 2 && inviteKarma(inv([{ id: 'a', opened_at: 'x' }, { id: 'b', opened_at: null }])).potential === 2, 'one opened → +2 earned, +2 still possible');
+ok(inviteKarma(inv([{ id: 'a', opened_at: 'x' }, { id: 'b', opened_at: 'y' }])).earned === 4 && inviteKarma(inv([{ id: 'a', opened_at: 'x' }, { id: 'b', opened_at: 'y' }])).potential === 0, 'both opened → +4 earned, none left');
+ok(inviteKarma(inv([{ id: 'a', opened_at: 'x', open_count: 9 }])).earned === 2, 'opened many times still counts once');
+ok(inviteKarma(inv([{ id: 'a', opened_at: 'x' }, { id: 'a', opened_at: 'x' }])).earned === 2, 'the same invitation listed twice counts once');
+ok(inviteKarma(null).earned === 0 && inviteKarma(undefined).potential === 4, 'missing state never invents karma');
+const sum = comp.slice(comp.indexOf('export function KarmaSummary'));
+const pend = sum.slice(sum.indexOf('is-pending'));
+ok(/ready to add/.test(pend) && !/Karma<\/b> earned/.test(pend), 'the compact pending line says "ready to add", never earned');
+ok(/Karma<\/b> earned/.test(sum) && /\{karma\.total\}/.test(sum), 'earned wording only when the participant has finished');
+const homeSrc = fs.readFileSync(path.join(root, 'src/pages/HomePage.tsx'), 'utf8') + fs.readFileSync(path.join(root, 'src/components/Invitations.tsx'), 'utf8');
+ok(!/Unlock|Our name|Our mission|Karma to earn|RevealOverlay/.test(homeSrc), 'the invitation screen has no unlock or secrecy wording');
 
 console.log('\nRead-only');
 const files = ['src/lib/karma.ts', 'src/components/KarmaAcknowledgement.tsx'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');

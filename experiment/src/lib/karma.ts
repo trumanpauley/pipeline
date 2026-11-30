@@ -116,3 +116,32 @@ export function communityLabel(state: MyState | null | undefined): string | null
   if (c) return c;
   return e.is_default ? null : e.name?.trim() || null;
 }
+
+/**
+ * What this person's two invitations have earned so far and could still earn (+2 each, only once
+ * someone actually opens the link). "Opened" is the same fact the leaderboard counts: the database sets
+ * `opened_at` when a person (not a link preview, not the sender's own device) opens the link, so
+ * copying a link or tapping Share never counts. Each invitation counts once however often it is opened,
+ * and a refresh can't change anything: this only reads the state the home screen already has.
+ */
+export interface InviteKarma {
+  slots: number;
+  opened: number;
+  earned: number;
+  /** Still possible from the invitation slots that haven't been opened. */
+  potential: number;
+  perInvite: number;
+}
+export function inviteKarma(state: MyState | null | undefined): InviteKarma {
+  const per = KARMA_WEIGHTS.invitation_opened;
+  try {
+    const invs = state?.invitations ?? [];
+    const slots = Math.max(state?.max_invites ?? 2, invs.length);
+    const seen = new Set<string>();
+    for (const i of invs) if (i?.id && i.opened_at) seen.add(i.id);
+    const opened = Math.min(seen.size, MAX_OPENED_COUNTED, slots);
+    return { slots, opened, earned: opened * per, potential: Math.max(0, slots - opened) * per, perInvite: per };
+  } catch {
+    return { slots: 2, opened: 0, earned: 0, potential: 2 * per, perInvite: per };
+  }
+}

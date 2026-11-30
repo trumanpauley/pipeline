@@ -4,9 +4,7 @@ import { COPY } from '../config/experiment';
 import { Classifier } from './Classifier';
 import { Button, ErrorText, Sheet } from './ui';
 import { NAME_REJECTED, formatName, nameAcceptable } from '../lib/names';
-
-// What each invitation unlocks, in order.
-const UNLOCKS = ['Our name', 'Our mission'];
+import { KARMA_WEIGHTS } from '../lib/karma';
 
 // ---------- sharing ----------
 
@@ -76,14 +74,12 @@ export const STATUS = (inv: MyInvitation) =>
 export function InviteSlots({
   invitations,
   max,
-  level,
   onInvite,
   onChanged,
   share,
 }: {
   invitations: MyInvitation[];
   max: number;
-  level: number;
   onInvite: () => void;
   onChanged: () => void;
   share?: ShareSettings;
@@ -95,67 +91,40 @@ export function InviteSlots({
     <section className="invite-slots" aria-label="Your invitations">
       {slots.map((inv, i) =>
         inv ? (
-          <FilledSlot key={inv.id} inv={inv} index={i} level={level} onChanged={onChanged} share={share} />
+          <FilledSlot key={inv.id} inv={inv} index={i} onChanged={onChanged} share={share} />
         ) : (
-          <EmptySlot
-            key={`slot-${i}`}
-            index={i}
-            // A later invitation unlocks once the previous one has been shared
-            // (which is also what unlocks the previous reveal).
-            unlocked={i === 0 || level >= i}
-            actionable={i === firstEmpty}
-            onInvite={onInvite}
-          />
+          // Both invitations can be made straight away; each opens the same short "who" flow.
+          <EmptySlot key={`slot-${i}`} index={i} actionable={i >= firstEmpty} onInvite={onInvite} />
         ),
       )}
     </section>
   );
 }
 
-function EmptySlot({
-  index,
-  unlocked,
-  actionable,
-  onInvite,
-}: {
-  index: number;
-  unlocked: boolean;
-  actionable: boolean;
-  onInvite: () => void;
-}) {
-  // Play the unlock shimmer only when this card changes from locked to open.
-  const wasLocked = useRef(!unlocked);
-  const [justUnlocked, setJustUnlocked] = useState(false);
-  useEffect(() => {
-    if (unlocked && wasLocked.current) {
-      setJustUnlocked(true);
-      const t = window.setTimeout(() => setJustUnlocked(false), 1400);
-      wasLocked.current = false;
-      return () => window.clearTimeout(t);
-    }
-    if (!unlocked) wasLocked.current = true;
-  }, [unlocked]);
+/** "+2 Karma": outlined while it could still be earned, filled and green once the link was really opened. */
+function KarmaChip({ earned }: { earned: boolean }) {
+  return earned ? (
+    <span className="karma-chip is-earned" data-testid="invite-karma-earned">
+      <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M5 12.5 10 17 19 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      +{KARMA_WEIGHTS.invitation_opened} earned
+    </span>
+  ) : (
+    <span className="karma-chip" data-testid="invite-karma-potential">+{KARMA_WEIGHTS.invitation_opened} Karma</span>
+  );
+}
 
-  const open = unlocked && actionable;
-  const title = open || index === 0 ? 'Invite someone' : index === 1 ? 'Second invitation' : 'Another invitation';
+function EmptySlot({ index, actionable, onInvite }: { index: number; actionable: boolean; onInvite: () => void }) {
   return (
-    <button
-      type="button"
-      className={`invite-card ${open ? 'is-open' : 'is-locked'} ${justUnlocked ? 'just-unlocked' : ''}`}
-      onClick={open ? onInvite : undefined}
-      disabled={!open}
-      aria-label={`${title}. Unlock ${index + 1}: ${UNLOCKS[index] ?? ''}${open ? '' : ' (locked)'}`}
-    >
-      <span className="invite-glyph" aria-hidden="true">
-        {open ? (
-          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-        ) : (
-          <svg viewBox="0 0 24 24" width="16" height="16"><rect x="5.5" y="10.5" width="13" height="9" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-        )}
+    <button type="button" className="invite-card is-open is-empty" onClick={actionable ? onInvite : undefined} disabled={!actionable}>
+      <span className="invite-head">
+        <span className="invite-label">Invitation {index + 1}</span>
+        <KarmaChip earned={false} />
       </span>
-      <span className="invite-text">
-        <strong>{title}</strong>
-        <small>Unlock {index + 1} — {UNLOCKS[index] ?? 'More'}</small>
+      <span className="invite-cta">
+        <span className="invite-glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        </span>
+        <strong>Invite someone</strong>
       </span>
     </button>
   );
@@ -164,13 +133,11 @@ function EmptySlot({
 function FilledSlot({
   inv,
   index,
-  level,
   onChanged,
   share,
 }: {
   inv: MyInvitation;
   index: number;
-  level: number;
   onChanged: () => void;
   share?: ShareSettings;
 }) {
@@ -200,21 +167,27 @@ function FilledSlot({
     await api.revokeInvitation(inv.id);
     onChanged();
   };
-  const awaitingShare = !inv.shared_at && inv.status === 'created' && level <= index;
+  // Earned only when the database has seen a real open (never from Share or Copy).
+  const opened = Boolean(inv.opened_at) || inv.status === 'opened' || inv.status === 'accepted';
   return (
     <div className={`invite-card is-filled status-${inv.status} ${inv.shared_at ? 'is-shared' : ''}`}>
-      <span className="invite-glyph is-avatar" aria-hidden="true">
-        {(inv.recipient_label || '?').trim().charAt(0).toUpperCase()}
+      <span className="invite-head">
+        <span className="invite-label">Invitation {index + 1}</span>
+        <KarmaChip earned={opened} />
       </span>
-      <span className="invite-text">
-        <strong>{inv.recipient_label || 'Invitation'}</strong>
-        <span className={`pill tone-${st.tone} ${changed ? 'is-changed' : ''}`} data-status={st.key} aria-live="polite"><i />{st.label}</span>
+      <span className="invite-who">
+        <span className="invite-glyph is-avatar" aria-hidden="true">
+          {(inv.recipient_label || '?').trim().charAt(0).toUpperCase()}
+        </span>
+        <span className="invite-text">
+          <strong>{inv.recipient_label || 'Invitation'}</strong>
+          <span className={`pill tone-${st.tone} ${changed ? 'is-changed' : ''}`} data-status={st.key} aria-live="polite"><i />{st.label}</span>
+        </span>
       </span>
       {inv.status !== 'accepted' && (
         <div className="invite-actions">
-          {awaitingShare && <p className="invite-hint">Share to unlock {UNLOCKS[index]?.toLowerCase()}</p>}
-          <button className="chip" onClick={() => act('share')}>Share</button>
-          <button className="chip" onClick={() => act('copy')} aria-label={`Copy the message and link for ${inv.recipient_label || 'this invitation'}`}>{copied ? 'Copied' : 'Copy'}</button>
+          <button className="btn btn-primary invite-share" onClick={() => act('share')}>Share</button>
+          <button className="btn btn-secondary invite-copy" onClick={() => act('copy')} aria-label={`Copy the message and link for ${inv.recipient_label || 'this invitation'}`}>{copied ? 'Copied' : 'Copy link'}</button>
           <button className="chip ghost" onClick={remove} aria-label={`Remove ${inv.recipient_label || 'this'} link`}>×</button>
         </div>
       )}

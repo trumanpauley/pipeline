@@ -357,8 +357,17 @@ async function completeJoin(page, name, { consentBox = false } = {}) {
 async function joinViaLink(page, link, name, opts) {
   const t0 = Date.now();
   const method = await startJoin(page, link, name, opts);
+  // New joiners see the ~2 second "you strengthened your Pipeline" animation first (after any ABC questions), then home.
+  const anim = page.locator('[data-testid="network-formed"]');
+  await Promise.race([anim.waitFor(), page.locator('.home').waitFor()]);
+  const sawAnimation = (await anim.count()) > 0;
+  if (sawAnimation && opts?.shots) {
+    // (screenshots of the animation while it plays: network forming, then the finished frame)
+    await page.waitForTimeout(600); await shot(page, '04a-network-forming');
+    await page.waitForTimeout(1000); await shot(page, '04b-network-formed');
+  }
   await page.locator('.home').waitFor();
-  return { method, seconds: (Date.now() - t0) / 1000 };
+  return { method, sawAnimation, seconds: (Date.now() - t0) / 1000 };
 }
 
 /** Create an invitation from the home screen; returns the link. */
@@ -381,10 +390,9 @@ async function invite(page, label, { shots = false, share = true } = {}) {
   }
   return link;
 }
+// There are no reveal overlays any more (we say who we are from the start); sharing just updates the screen.
 async function continueReveal(page) {
-  await page.locator('.reveal-overlay').waitFor();
-  await page.waitForTimeout(2200);
-  await page.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
+  await page.waitForTimeout(300);
 }
 
 try {
@@ -417,6 +425,7 @@ try {
   const a = await joinViaLink(alicePage, `${APP}/i/${seeds[0].token}`, 'Alice', { shots: true, checks: true });
   ok(await alicePage.getByPlaceholder('Email').count() === 0, 'no email field before the referral stage');
   console.log(`    journey time (automated): ${a.seconds.toFixed(1)}s`);
+  ok(a.sawAnimation, 'right after joining, the short "you strengthened your Pipeline" animation plays before the invitation screen');
   await alicePage.waitForTimeout(800);
   await shot(alicePage, '04-home-empty');
   const alice = await byName('Alice');
@@ -432,56 +441,58 @@ try {
   await alicePage.locator('.home').waitFor();
   ok(true, 'session persists across reloads without signing in');
 
-  step('Branding stays hidden before the first unlock');
-  ok(!(await visibleBrand(alicePage)).includes('Pipeline'), 'home: no "Pipeline" in page, tab title or share tags');
-  ok((await alicePage.locator('.wordmark').innerText()) === 'The Experiment' && (await alicePage.title()) === 'The Experiment', 'header and tab say "The Experiment"');
+  step('We say who we are from the start: no hidden name, no unlocks');
+  ok((await alicePage.locator('.wordmark').innerText()) === 'Pipeline' && (await alicePage.title()) === 'Pipeline', 'header and tab say "Pipeline" from the start');
+  ok(!(await alicePage.locator('.wordmark').getAttribute('class')).includes('is-revealing'), 'no unlock animation on the header');
   await alicePage.getByLabel('Your data').click();
   await alicePage.waitForTimeout(400);
-  ok(!(await visibleBrand(alicePage)).includes('Pipeline'), 'Your data sheet: no "Pipeline" (community row hidden until the mission)');
-  ok(await alicePage.locator('[data-testid="community-row"]').count() === 0, 'community row hidden before the mission reveal');
-  ok(await alicePage.locator('.save-card').count() === 0, 'no "Save your network" prompt before discovering Pipeline');
+  ok(await alicePage.locator('[data-testid="community-row"]').count() === 0, 'community row only appears once the experiment is complete');
+  ok(await alicePage.locator('.save-card').count() === 0, 'no "Save your network" prompt before the first invitation is shared');
   await alicePage.getByRole('button', { name: 'Close' }).click();
   await alicePage.waitForTimeout(300);
 
-  step('Invitation home: personal headline, locked second card, no network yet');
-  ok(await alicePage.getByRole('heading', { name: 'Now it’s your turn, Alice.' }).isVisible(), 'headline uses the participant’s first name');
-  ok(await alicePage.getByText('Invite two people to discover what we’re building.').isVisible(), 'supporting line shown');
-  ok(await alicePage.getByText('Unlock 1 — Our name').isVisible() && await alicePage.getByText('Unlock 2 — Our mission').isVisible(), 'cards name what each unlocks');
-  ok(await alicePage.getByRole('button', { name: /Second invitation/ }).isDisabled(), 'second invitation starts locked');
+  step('Invitation home: "Keep your Pipeline growing.", +10 ready (not earned), two open cards, no network yet');
+  ok(await alicePage.getByRole('heading', { name: 'Keep your Pipeline growing.' }).isVisible(), 'headline');
+  ok(await alicePage.getByText('Invite two people to strengthen your network.').isVisible(), 'supporting line shown');
+  ok((await alicePage.locator('body').innerText()).match(/Unlock|Our name|Our mission|Karma to earn|reveal/i) === null, 'no unlock, mystery or "karma to earn" wording anywhere');
+  ok((await alicePage.getByTestId('karma-pending').innerText()).replace(/\s+/g, ' ').includes('+10 Karma ready to add') && await alicePage.getByTestId('karma-earned').count() === 0, '+10 is shown as ready to add, not as earned');
+  { const h = await alicePage.getByTestId('karma-link').getAttribute('href'); ok(/pipeline-networking\.com\/\?source=experiment#challenge$/.test(h) && await alicePage.getByTestId('karma-link').getAttribute('target') === '_blank', 'link to the Pipeline Challenge (new tab, non-identifying source tag)'); }
+  ok((await alicePage.getByTestId('invite-potential').innerText()).includes('Up to +4 more Karma'), '"Up to +4 more Karma" above the cards');
+  ok(await alicePage.getByText('Invitation 1', { exact: true }).isVisible() && await alicePage.getByText('Invitation 2', { exact: true }).isVisible(), 'two labelled cards');
+  ok(await alicePage.getByTestId('invite-karma-potential').count() === 2, '+2 Karma on each card');
+  ok(await alicePage.getByRole('button', { name: /Invite someone/ }).count() === 2 && await alicePage.getByRole('button', { name: /Invite someone/ }).first().isEnabled() && await alicePage.getByRole('button', { name: /Invite someone/ }).nth(1).isEnabled(), 'both invitations can be made straight away');
   ok(await alicePage.locator('.network-card').count() === 0, 'network hidden before any invitation');
 
-  step('First invitation: created but not shared → nothing unlocks');
+  step('First invitation: created but not shared → still nothing completed, nothing earned');
   const bobLink = await invite(alicePage, 'Bob', { shots: true, share: false });
   await alicePage.waitForTimeout(800);
-  ok(await alicePage.locator('.reveal-overlay').count() === 0, 'no reveal for an unshared link');
   const [bobInv0] = await q(`select * from invitations where token = $1`, [bobLink.split(/\/(?:join|i)\//)[1]]);
   ok(bobInv0.shared_at === null && bobInv0.status === 'created', 'backend: created, not shared');
-  ok((await byName('Alice')).reveal_level === 0, 'reveal level still 0');
-  ok(await alicePage.getByRole('button', { name: /Second invitation/ }).isDisabled(), 'second invitation still locked');
+  ok((await byName('Alice')).reveal_level === 0, 'level still 0');
+  ok(await alicePage.getByRole('button', { name: /Invite someone/ }).count() === 1 && await alicePage.getByRole('button', { name: /Invite someone/ }).isEnabled(), 'the other card is still open');
   ok((await alicePage.locator('.invite-card.is-filled').innerText()).includes('Bob') && (await alicePage.locator('.invite-card.is-filled .pill').innerText()).includes('Ready'), 'slot shows Bob · Ready');
-  ok(await alicePage.getByText('Share to unlock our name').isVisible(), 'hint to share');
+  ok(await alicePage.locator('.invite-card.is-filled').getByRole('button', { name: 'Share', exact: true }).isVisible() && await alicePage.locator('.invite-card.is-filled').getByRole('button', { name: /^Copy the message/ }).isVisible(), 'prominent Share and Copy actions');
+  ok(await alicePage.getByTestId('invite-karma-earned').count() === 0, 'nothing earned from an unshared, unopened link');
   await alicePage.locator('.network-card').waitFor();
   ok(await alicePage.locator('.network-card .tree-node.kind-pending').count() === 1, 'network appears with Bob as a dim pending node');
   await alicePage.waitForTimeout(900);
   await alicePage.screenshot({ path: path.join(SHOTS, '05c-home-first-invite-unshared.png'), fullPage: true });
 
-  step('Copying the link unlocks "Pipeline" and the second invitation');
+  step('Copying the link counts as sharing, never as an open');
   await alicePage.locator('.invite-card.is-filled').getByRole('button', { name: /^Copy the message/ }).click();
-  await alicePage.locator('.reveal-overlay').waitFor();
-  await alicePage.waitForTimeout(1800);
-  ok((await alicePage.locator('.reveal-title').innerText()).includes('part of Pipeline'), 'reveal 1: the name');
-  await alicePage.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
+  await alicePage.locator('.invite-card.is-filled .pill[data-status="pending"]').waitFor();
+  ok(await alicePage.locator('.reveal-overlay').count() === 0, 'no reveal overlay');
   const [bobInv1] = await q(`select * from invitations where token = $1`, [bobLink.split(/\/(?:join|i)\//)[1]]);
   ok(bobInv1.shared_at && bobInv1.share_method === 'copy' && bobInv1.status === 'created' && bobInv1.opened_at === null, 'backend: shared (copy), not opened, not accepted');
-  await alicePage.getByRole('button', { name: /Invite someone.*Unlock 2/ }).waitFor();
-  ok((await alicePage.locator('.wordmark').innerText()) === 'Pipeline' && (await alicePage.title()) === 'Pipeline', 'after the first unlock the header and tab say "Pipeline"');
-  ok((await alicePage.locator('.wordmark').getAttribute('class')).includes('is-revealing'), 'header transitions in place when it unlocks');
+  ok(await alicePage.getByTestId('invite-karma-earned').count() === 0 && await alicePage.getByTestId('karma-invites-earned').count() === 0, 'copying earned no karma (only a real open does)');
+  ok((await alicePage.getByTestId('invite-potential').innerText()).includes('Up to +4 more Karma'), 'still up to +4 more');
+  ok((await alicePage.locator('.wordmark').innerText()) === 'Pipeline', 'header unchanged');
   await alicePage.locator('.save-card').waitFor();
-  ok(await alicePage.getByText('Save your network').isVisible(), 'after discovering Pipeline: optional "Save your network" (phone)');
+  ok(await alicePage.getByText('Save your network').isVisible(), 'after the first share: optional "Save your network" (phone)');
   await alicePage.reload();
   await alicePage.locator('.home').waitFor();
-  ok((await alicePage.locator('.wordmark').innerText()) === 'Pipeline' && !(await alicePage.locator('.wordmark').getAttribute('class')).includes('is-revealing'), 'returning participant keeps "Pipeline" (no replayed animation)');
-  ok(await alicePage.getByRole('button', { name: /Invite someone.*Unlock 2/ }).isEnabled(), 'second invitation unlocked');
+  ok(await alicePage.locator('[data-testid="network-formed"]').count() === 0, 'the animation does not replay on reload');
+  ok(await alicePage.getByRole('button', { name: /Invite someone/ }).isEnabled(), 'second invitation available');
   ok((await alicePage.locator('.invite-card.is-filled .pill').innerText()).includes('Pending'), 'slot shows Pending (sharing started; delivery unknown)');
   await alicePage.waitForTimeout(300);
   await shot(alicePage, '05d-home-second-unlocked');
@@ -492,10 +503,6 @@ try {
   await alicePage.getByRole('button', { name: 'Close' }).click();
   await alicePage.waitForTimeout(300);
   const carolLink = await invite(alicePage, 'Carol');
-  await alicePage.locator('.reveal-overlay').waitFor();
-  await alicePage.waitForTimeout(2200);
-  await shot(alicePage, '06-reveal-2');
-  await alicePage.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
   await alicePage.getByRole('heading', { name: /Your network already exists/ }).waitFor();
   await alicePage.waitForTimeout(900);
   await shot(alicePage, '07-early-access');
@@ -528,6 +535,7 @@ try {
   ok((await authUser(alice.user_id)).email === null, 'no account: the email is not linked to the sign-in');
   await alicePage.locator('button.early-card:not(.save-card)').waitFor({ state: 'detached', timeout: 5000 }).then(() => ok(true, 'no early-access card once joined'), () => ok(false, 'no early-access card once joined'));
   ok(await alicePage.getByTestId('experiment-complete').isVisible(), 'home clearly shows the experiment is complete');
+  await alicePage.waitForTimeout(500); await alicePage.screenshot({ path: path.join(SHOTS, '08-home-complete.png'), fullPage: true });
   ok((await alicePage.getByTestId('explore-pipeline').getAttribute('href')) === 'https://pipeline-networking.com/?source=experiment', 'once on the list, home offers a direct Explore Pipeline link (no signup asked again)');
 
   step('Early access: return later, add consent, unsubscribe, rejoin');
@@ -832,7 +840,7 @@ try {
   step('Dave takes the feedback path, skips the community, joins later');
   await davePage.getByText('Answer one question instead').click();
   await davePage.getByLabel('Your answer').fill('Not wanting to impose.');
-  await davePage.getByRole('button', { name: 'Submit and reveal' }).click();
+  await davePage.getByRole('button', { name: 'Submit', exact: true }).click();
   await continueReveal(davePage);
   await continueReveal(davePage);
   await davePage.getByRole('heading', { name: /Your network already exists/ }).waitFor();
@@ -1291,7 +1299,7 @@ try {
     await mira.waitForTimeout(300);
     await mira.screenshot({ path: path.join(SHOTS, '22-circular-full.png') });
     await touchDrag(mira, miraCdp, 100, 37, 50);
-    ok(await pctOf(mira) === 37, 'dragging back counter-clockwise lowers the rating (37%)');
+    { const v37 = await pctOf(mira); ok(v37 === 37, `dragging back counter-clockwise lowers the rating (37%) — got ${v37}%`); }
     await cont.click();
     await rate(mira, 'circular');
     await mira.getByPlaceholder(NAME_PH).waitFor();
@@ -1440,9 +1448,7 @@ try {
     const sarahTok = sarahLink.split(/\/(?:join|i)\//)[1];
     await nadia.locator('.sheet').getByRole('button', { name: 'Copy message' }).click();
     await nadia.locator('.sheet').getByRole('button', { name: 'Continue' }).click();
-    await nadia.locator('.reveal-overlay').waitFor();
-    await nadia.waitForTimeout(1800);
-    await nadia.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
+    await nadia.waitForTimeout(500);
     const [sarahInv] = await q(`select * from invitations where token = $1`, [sarahTok]);
     ok(sarahInv.invited_name === 'Sarah S.' && sarahInv.sender_id === nadiaP.id, 'invitation stores invited_name = Sarah');
     ok((await q(`select count(*)::int n from participants where display_name like 'Sarah%'`))[0].n === 0, 'no participant profile exists for Sarah before she joins');
@@ -1587,10 +1593,7 @@ try {
 
     // Share initiated → Pending + immediate unlock (no recipient action needed)
     await lena.locator('.invite-card.is-filled').getByRole('button', { name: /^Copy the message/ }).click();
-    await lena.locator('.reveal-overlay').waitFor();
-    ok((await lena.locator('.reveal-title').innerText()).includes('part of Pipeline'), 'sharing the first invitation unlocks the name immediately');
-    await lena.waitForTimeout(1800);
-    await lena.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
+    await lena.waitForTimeout(500);
     await lena.locator('.invite-card.is-filled .pill[data-status="pending"]').waitFor();
     ok(true, 'status: Pending (sharing started)');
     const [omarInv1] = await q(`select * from invitations where id = $1`, [omarInv.id]);
@@ -1769,8 +1772,8 @@ try {
     const jamesP = await byName('James P.');
     ok(jamesP.display_name === 'James P.' && jamesP.category === 'Former player / alumnus' && jamesP.classification === 'alumni' && jamesP.experiment_id === hb.id && jamesP.depth === 1 && jamesP.parent_id === null,
       'James P. joined Harvard Baseball from a seed: generation 1, Alumni ("james p" tidied to "James P.")');
-    ok(await james.getByText('Harvard Baseball', { exact: true }).isVisible() && await james.getByText('Invite two Harvard Baseball players, current or alumni.').isVisible()
-      && await james.getByText('Current and former Harvard Baseball players.').isVisible(), 'home: experiment name, group description and invitation instruction');
+    ok((await james.locator('.wordmark').innerText()) === 'Pipeline' && (await james.locator('.home-community').innerText()).includes('Harvard Baseball') && await james.getByText('Invite two Harvard Baseball players, current or alumni.').isVisible()
+      && await james.getByText('Current and former Harvard Baseball players.').isVisible(), 'home: "Pipeline / Harvard Baseball" header, group description and the admin’s invitation instruction');
     ok(await james.locator('.invite-slots > *').count() === 2, 'two invitation slots (the experiment’s setting)');
     await james.waitForTimeout(600);
     await shot(james, '51-experiment-home');
@@ -2288,9 +2291,9 @@ try {
         if (await hbCard3.locator('.experiment-detail').count()) await hbCard3.getByRole('button', { name: 'Hide links & tree' }).click();
         await hbCard3.getByRole('button', { name: 'Seed links & tree' }).click();
         await hbCard3.getByLabel('Seed type').selectOption('broadcast');
-        ok(/optional/i.test(await hbCard3.getByLabel('Sender name').getAttribute('placeholder') ?? ''), 'admin: a broadcast seed offers an optional sender name');
+        ok(/optional/i.test(await hbCard3.getByLabel('Sender name', { exact: true }).getAttribute('placeholder') ?? ''), 'admin: a Group Chat seed offers an optional sender name');
         await hbCard3.getByLabel('Seed type').selectOption('personal');
-        ok(await hbCard3.locator('.seed-panel tbody tr', { hasText: 'Harvard Baseball group chat' }).innerText().then((t) => t.includes('Broadcast')), 'admin: seed table shows type and internal label');
+        ok(await hbCard3.locator('.seed-panel tbody tr', { hasText: 'Harvard Baseball group chat' }).innerText().then((t) => t.includes('Group Chat')), 'admin: seed table shows type (Group Chat) and internal label');
       }
 
       // Community settings (admin) and the invitation page

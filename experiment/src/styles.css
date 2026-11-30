@@ -925,3 +925,85 @@ a.early-card { text-decoration: none; }
   .karma-check { animation: none; }
   .karma-check path { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ---------- invitation screen: "Keep your Pipeline growing." ---------- */
+.home-brand { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.home-community { font-size: 15px; font-weight: 500; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+.invite-hero { gap: 10px; padding-top: 18px; }
+
+/* Compact karma line. Pending = outlined and softly pulsing (not earned yet); earned = filled, with a check. */
+.karma-summary {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 14px; row-gap: 10px;
+  padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface);
+}
+.karma-summary.is-earned { border-color: rgba(127, 214, 164, 0.28); }
+.karma-badge {
+  min-width: 46px; height: 46px; padding: 0 8px; border-radius: 14px; display: grid; place-items: center;
+  font-size: 16px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.karma-badge.is-pending {
+  color: var(--accent); border: 1px dashed rgba(138, 180, 255, 0.55); background: rgba(138, 180, 255, 0.07);
+  animation: pendingPulse 2.6s ease-in-out infinite;
+}
+.karma-badge.is-earned {
+  width: 46px; padding: 0; color: var(--good); border: 1px solid rgba(127, 214, 164, 0.4); background: rgba(127, 214, 164, 0.12);
+}
+.karma-summary-text { display: grid; gap: 2px; min-width: 0; }
+.karma-summary-main { margin: 0; font-size: 16px; line-height: 1.3; color: var(--text-2); }
+.karma-summary-main b { color: var(--text); font-weight: 650; }
+.karma-summary-sub { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-3); }
+.karma-summary-sub.earned-line { color: var(--good); }
+.karma-summary-link { grid-column: 1 / -1; font-size: 14px; color: var(--accent); text-decoration: none; padding-top: 10px; border-top: 1px solid var(--line); }
+.karma-summary-link:hover, .karma-summary-link:focus-visible { text-decoration: underline; }
+@keyframes pendingPulse {
+  0%, 100% { opacity: 0.78; box-shadow: 0 0 0 0 rgba(138, 180, 255, 0); }
+  50% { opacity: 1; box-shadow: 0 0 16px 1px rgba(138, 180, 255, 0.2); }
+}
+
+.invite-section { display: grid; gap: 8px; margin-top: 6px; }
+.invite-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.invite-section-head h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.invite-potential { margin: 0; font-size: 14px; color: var(--text-2); white-space: nowrap; }
+.invite-potential b { color: var(--accent); font-weight: 650; }
+.invite-karma-note { margin: 0 0 4px; }
+
+/* Two cards: label + karma on top, then who and the share actions. */
+.invite-slots .invite-card { grid-template-columns: 1fr; padding: 14px 16px 16px; row-gap: 12px; min-height: 0; border-radius: 20px; }
+.invite-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.invite-label { font-size: 12px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
+.karma-chip {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; letter-spacing: 0.01em;
+  padding: 3px 9px; border-radius: 999px; color: var(--accent); background: rgba(138, 180, 255, 0.1); border: 1px solid rgba(138, 180, 255, 0.28);
+}
+.karma-chip.is-earned { color: var(--good); background: rgba(127, 214, 164, 0.12); border-color: rgba(127, 214, 164, 0.4); }
+.invite-cta { display: flex; align-items: center; gap: 12px; }
+.invite-cta strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.invite-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.invite-slots .invite-actions { grid-column: auto; display: flex; gap: 8px; align-items: center; }
+.invite-slots .invite-actions .btn { min-height: 46px; padding: 0 18px; font-size: 16px; width: auto; flex: 1; }
+.invite-slots .invite-actions .invite-share { flex: 1.4; }
+.invite-slots .invite-card.is-empty:disabled { opacity: 0.55; }
+
+/* ---------- the ~2 second "you strengthened your Pipeline" animation ---------- */
+.formed {
+  min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 24px; text-align: center; cursor: pointer; background: radial-gradient(70% 45% at 50% 38%, rgba(138, 180, 255, 0.1), transparent 70%), var(--bg);
+  animation: formedOut 0.4s ease-in 2.1s forwards;
+}
+.formed-net { width: min(78vw, 300px); height: auto; margin-bottom: 8px; overflow: visible; }
+.formed-edge { stroke: rgba(138, 180, 255, 0.5); stroke-width: 1; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: formedDraw 0.6s var(--ease) both; }
+.formed-node { fill: #dfe9ff; transform-box: fill-box; transform-origin: center; animation: formedNode 0.45s var(--ease) both; }
+.formed-node.is-hub { fill: var(--accent); filter: drop-shadow(0 0 6px rgba(138, 180, 255, 0.8)); }
+.formed-title { margin: 0; font-size: clamp(22px, 6.4vw, 30px); line-height: 1.2; letter-spacing: -0.025em; font-weight: 640; max-width: 14em; animation: fadeUp 0.6s var(--ease) 0.7s both; }
+.formed-karma { margin: 6px 0 0; font-size: 18px; color: var(--text-2); animation: fadeUp 0.6s var(--ease) 1.05s both; }
+.formed-karma b { font-size: clamp(34px, 11vw, 46px); font-weight: 650; letter-spacing: -0.04em; color: var(--accent); margin-right: 4px; font-variant-numeric: tabular-nums; display: inline-block; animation: pendingPulse 2.6s ease-in-out 1.7s infinite; border-radius: 12px; }
+.formed-sub { margin: 0; font-size: 14px; color: var(--text-3); animation: fadeUp 0.6s var(--ease) 1.3s both; }
+@keyframes formedDraw { to { stroke-dashoffset: 0; } }
+@keyframes formedNode { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: none; } }
+@keyframes formedOut { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .karma-badge.is-pending { animation: none; }
+  .formed, .formed-edge, .formed-node, .formed-title, .formed-karma, .formed-sub, .formed-karma b { animation: none; }
+  .formed-edge { stroke-dashoffset: 0; }
+}

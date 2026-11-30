@@ -138,14 +138,9 @@ async function keyboardCheck(browser) {
   await p.waitForTimeout(400);
 
   await p.getByText('Answer one question instead').click();
-  await check('feedback', p.getByLabel('Your answer'), p.getByRole('button', { name: 'Submit and reveal' }));
+  await check('feedback', p.getByLabel('Your answer'), p.getByRole('button', { name: 'Submit', exact: true }));
   await p.getByLabel('Your answer').fill('Feeling like I am imposing.');
-  await p.getByRole('button', { name: 'Submit and reveal' }).click();
-  for (let i = 0; i < 2; i++) {
-    await p.locator('.reveal-overlay').waitFor();
-    await p.waitForTimeout(2200);
-    await p.locator('.reveal-overlay').getByRole('button', { name: 'Continue' }).click();
-  }
+  await p.getByRole('button', { name: 'Submit', exact: true }).click();
 
   await p.getByRole('heading', { name: /Your network already exists/ }).waitFor();
   await p.locator('.waitlist-overlay .check').first().click(); // optional: future experiments
