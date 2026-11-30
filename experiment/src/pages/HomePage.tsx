@@ -8,12 +8,13 @@ import { supabase } from '../lib/supabase';
 import { BRAND, COPY, LANDING_LINK } from '../config/experiment';
 import { InviteSheet, InviteSlots } from '../components/Invitations';
 import { SignIn } from '../components/EmailAuth';
-import { RevealOverlay } from '../components/Reveal';
 import { Tree, type TreeNode } from '../components/Tree';
 import { WaitlistOverlay } from '../components/Waitlist';
 import { CommunityOverlay } from '../components/Community';
 import { CompletionOverlay } from '../components/Completion';
-import { KarmaAcknowledgement, KarmaProgressCard } from '../components/KarmaAcknowledgement';
+import { KarmaSummary } from '../components/KarmaAcknowledgement';
+import { NetworkFormed } from '../components/NetworkFormed';
+import { communityLabel, KARMA_WEIGHTS, inviteKarma } from '../lib/karma';
 import { AbcFlow } from '../components/Abc';
 import { AbcV2Flow } from '../components/AbcV2';
 import { SaveNetworkOverlay } from '../components/SaveNetwork';
@@ -83,7 +84,9 @@ function Home({ session }: { session: Session }) {
   const [overlay, setOverlay] = useState<null | 'community' | 'completion' | 'link' | 'phone'>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<null | 'invite' | 'additional' | 'feedback' | 'privacy'>(null);
-  const [reveal, setReveal] = useState<number | null>(null);
+  // The short "you strengthened your Pipeline" animation after the first questions; plays once, right after joining.
+  const [animDone, setAnimDone] = useState(false);
+  const finishAnim = useCallback(() => setAnimDone(true), []);
   // ABC questionnaire: opens once right after joining (if eligible); a card
   // on the home screen resumes it if they choose "Not now".
   const [justJoined] = useState(() => currentQuery().get('welcome') === '1');
@@ -128,12 +131,15 @@ function Home({ session }: { session: Session }) {
     return () => window.clearTimeout(t);
   }, [notice]);
 
-  // Reload after an action; play any newly unlocked reveals.
+  // Reload after an action. When this one finishes the experiment (both invitations shared, or the
+  // alternative question answered), offer the early-access screen, unless they already joined or said "Not now".
   const refresh = async () => {
     const before = state?.participant?.reveal_level ?? 0;
     const s = await load();
     const after = s?.participant?.reveal_level ?? 0;
-    if (after > before) setReveal(before + 1);
+    if (after >= 2 && before < 2 && account && !account.community && !account.community_prompt_dismissed) {
+      setOverlay('completion');
+    }
   };
 
   // Live statuses: when someone opens or accepts one of my invitations, the
@@ -166,6 +172,11 @@ function Home({ session }: { session: Session }) {
   }
   if (!state) return <Loading />;
   if (justJoined && state.participant && abcDue && !abcAutoTried) return <Loading />;
+  // Right after the first questions (and the ABC questions, if they get them): the animation, then this screen.
+  const abcOpen = Boolean(abc?.eligible || abcV2?.eligible);
+  if (justJoined && state.participant && !animDone && !abcOpen) {
+    return <NetworkFormed community={communityLabel(state)} reward={KARMA_WEIGHTS.completed_response} onDone={finishAnim} />;
+  }
 
   const p = state.participant;
   if (!p) {
@@ -219,20 +230,20 @@ function Home({ session }: { session: Session }) {
     if (id === exp?.id) return;
     try {
       await api.switchExperiment(id);
-      setReveal(null);
       setSheet(null);
       await load();
     } catch (e) {
       setError((e as Error).message);
     }
   };
-  const reveals = state.reveals ?? [];
   const level = p.reveal_level;
+  const community = communityLabel(state);
+  const inviteK = inviteKarma(state);
   const joined = (state.branch?.length ?? 1) - 1;
-  const firstName = p.display_name?.trim().split(/\s+/)[0] ?? '';
   // The network appears once there's something in it: a link or a joined person.
   const showNetwork = invites.length > 0 || joined > 0;
-  const brand = level >= 1 ? BRAND.revealed : BRAND.hidden;
+  // We say who we are from the start: no hidden name, no unlocks.
+  const brand = BRAND.revealed;
   const networkSaved = Boolean(account?.linked_email || account?.linked_phone);
   // Saving the network uses a verified phone when SMS is enabled, otherwise email.
   const saveNetwork = () => setOverlay(phoneEnabled ? 'phone' : 'link');
@@ -240,7 +251,10 @@ function Home({ session }: { session: Session }) {
   return (
     <main className="home">
       <header className="home-header">
-        <Wordmark brand={brand} revealed={level >= 1} />
+        <span className="home-brand">
+          <Wordmark brand={brand} revealed />
+          {community && <span className="home-community"><span aria-hidden="true">/</span> {community}</span>}
+        </span>
         <button className="icon-btn" onClick={() => setSheet('privacy')} aria-label="Your data">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
         </button>
@@ -248,7 +262,7 @@ function Home({ session }: { session: Session }) {
 
       {notice && <div className="toast fade-up">{notice}</div>}
 
-      {exp && (!exp.is_default || experiments.length > 1) && (
+      {exp && (!exp.is_default || experiments.length > 1) && (experiments.length > 1 || exp.description || exp.status === 'paused') && (
         <section className="experiment-bar fade-up" aria-label="Experiment">
           {experiments.length > 1 ? (
             <div className="experiment-tabs" role="tablist" aria-label="Your experiments">
@@ -264,27 +278,15 @@ function Home({ session }: { session: Session }) {
                 </button>
               ))}
             </div>
-          ) : (
-            <p className="experiment-name">{exp.name}</p>
-          )}
+          ) : null}
           {exp.description && <p className="fine experiment-description">{exp.description}</p>}
           {exp.status === 'paused' && <p className="fine experiment-paused">This experiment is paused. New invitations are on hold.</p>}
         </section>
       )}
 
-      <section className="hero">
-        <div className="progress" aria-label={`${level} of 2 revealed`}>
-          {[0, 1].map((i) => <i key={i} className={i < level ? 'on' : ''} />)}
-        </div>
-        {level === 0 && (
-          <>
-            <h1 className="display small">Now it’s your turn{firstName ? `, ${firstName}` : ''}.</h1>
-            <p className="muted">{instruction ?? `Invite ${countWord(max)} ${max === 1 ? 'person' : 'people'} to discover what we’re building.`}</p>
-          </>
-        )}
-        {level >= 1 && <h1 className="display small reveal-static">{reveals[0]?.title}</h1>}
-        {level === 1 && <p className="muted">One more invitation reveals what we’re building.</p>}
-        {level >= 2 && <p className="mission reveal-static">{reveals[1]?.title}</p>}
+      <section className="hero invite-hero">
+        <h1 className="display small">Keep your Pipeline growing.</h1>
+        <p className="muted">{instruction ?? `Invite ${countWord(max)} ${max === 1 ? 'person' : 'people'} to strengthen ${community ? `the ${community}` : 'your'} network.`}</p>
         {level >= 2 && (
           <p className="complete-pill" data-testid="experiment-complete">
             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5 10 17 19 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -293,8 +295,7 @@ function Home({ session }: { session: Session }) {
         )}
       </section>
 
-      <KarmaProgressCard state={state} />
-      {level >= 2 && <KarmaAcknowledgement state={state} delay={0.2} />}
+      <KarmaSummary state={state} />
 
       {abcDue && !abc && !abcV2 && (
         <button className="early-card abc-card fade-up" onClick={() => void openAbc()}>
@@ -306,14 +307,24 @@ function Home({ session }: { session: Session }) {
         </button>
       )}
 
-      <InviteSlots
-        invitations={invites}
-        max={max}
-        level={level}
-        onInvite={() => setSheet('invite')}
-        onChanged={refresh}
-        share={{ slug: exp?.slug, message: exp?.forward_message }}
-      />
+      <section className="invite-section" aria-label="Invitations">
+        <div className="invite-section-head">
+          <h2>Your invitations</h2>
+          <p className="invite-potential" data-testid="invite-potential">
+            {inviteK.potential > 0 ? <>Up to <b>+{inviteK.potential} more Karma</b></> : <><b>+{inviteK.earned} Karma</b> earned</>}
+          </p>
+        </div>
+        <p className="fine invite-karma-note">
+          Karma is added when someone opens an invitation. Sharing alone doesn’t count.
+        </p>
+        <InviteSlots
+          invitations={invites}
+          max={max}
+          onInvite={() => setSheet('invite')}
+          onChanged={refresh}
+          share={{ slug: exp?.slug, message: exp?.forward_message }}
+        />
+      </section>
       {level < 2 && (
         <button className="link center-link" onClick={() => setSheet('feedback')}>
           Rather not invite anyone? Answer one question instead.
@@ -424,22 +435,6 @@ function Home({ session }: { session: Session }) {
           onClose={() => setSheet(null)}
           onLink={() => { setSheet(null); saveNetwork(); }}
           onCommunity={() => { setSheet(null); setOverlay(account?.community?.subscribed ? 'community' : 'completion'); }}
-        />
-      )}
-      {reveal !== null && reveals[reveal - 1] && (
-        <RevealOverlay
-          step={reveal}
-          title={reveals[reveal - 1].title}
-          onDone={() => {
-            if (reveal < level) return setReveal(reveal + 1);
-            setReveal(null);
-            // After the mission reveal (two invitations, or the skip question), show the completion
-            // screen: it introduces Pipeline and offers early access, unless they already joined or
-            // chose "Not now" (kept on the server).
-            if (reveal >= 2 && account && !account.community && !account.community_prompt_dismissed) {
-              setOverlay('completion');
-            }
-          }}
         />
       )}
       {overlay === 'phone' && (
@@ -554,7 +549,7 @@ function FeedbackSheet({ question, onClose }: { question: string; onClose: (done
           aria-label="Your answer"
         />
         <ErrorText error={error} />
-        <Button type="submit" busy={busy} disabled={!answer.trim()}>Submit and reveal</Button>
+        <Button type="submit" busy={busy} disabled={!answer.trim()}>Submit</Button>
       </form>
     </Sheet>
   );

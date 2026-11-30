@@ -2,7 +2,7 @@
 
 A referral-based experiment about how people are connected. Each participant arrives through a
 single-use link, classifies their relationship with whoever invited them, and can invite two people.
-Inviting unlocks two reveals: the company name, then what Pipeline is building.
+Participants see Pipeline's name from the start. Right after the first questions a short animation plays ("You just strengthened your Pipeline."), then the invitation screen: two invitation cards, +2 Karma each when someone actually opens the link, and a link to the Pipeline Challenge.
 
 - **Frontend:** Vite + React + TypeScript single-page app (no router or UI libraries)
 - **Backend:** Supabase only: anonymous auth (plus optional email codes) and Postgres. All logic lives
@@ -113,13 +113,14 @@ people genuinely share browsers.
 - **No loops or double credit:** each participant has exactly one parent, set once when they join.
   Existing participants are never re-parented; their visit to another link is recorded as
   `duplicate`. Accepting your own link is rejected (`self_invite`).
-- **Reveals** unlock when a participant **shares or copies** a link (`unlock_on = "shared"`, the
-  default): the first share reveals the name, the second the mission. The second invitation card
-  stays locked until the first link has been shared.
+- **Completion** (`reveal_level` 2, which the database credits +10 karma for) is reached when a participant
+  **shares or copies** both links (`unlock_on = "shared"`, the default). The screen no longer hides anything
+  (no unlock overlays or locked cards): both invitations can be made straight away, and the +10 is shown as
+  "ready to add" until completion, then as earned. +2 per invitation is shown as earned only once the
+  database has seen a real open (`opened_at`), never from Share or Copy.
   - Set `unlock_on` to `"created"` to unlock on link creation, or `"accepted"` to wait until an
     invitee joins.
   - Answering the feedback question unlocks both reveals.
-  - Reveal text is served by the database, so it isn't visible in the JS bundle.
 - **Invitation lifecycle** is recorded as four separate facts: created, **shared** (`shared_at`,
   `share_method` `share`/`copy`, `share_count`), opened and accepted.
   - "Shared" means the participant *tapped* Share or Copy. It is not proof the link was received;

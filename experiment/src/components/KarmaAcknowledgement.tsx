@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MyState } from '../lib/api';
 import { CHALLENGE_LINK } from '../config/experiment';
-import { communityLabel, karmaMore, karmaProgress, KARMA_WEIGHTS, myKarma } from '../lib/karma';
+import { communityLabel, inviteKarma, karmaMore, karmaProgress, KARMA_WEIGHTS, myKarma } from '../lib/karma';
 
 /** Counts up to `to` once when it appears; shows the final number straight away if motion is reduced. */
 function useCountUp(to: number, delayMs: number, durationMs = 900) {
@@ -140,6 +140,59 @@ export function KarmaProgressCard({ state }: { state: MyState | null }) {
       </p>
       <p className="karma-sub">{`Every invitation someone opens earns it +${KARMA_WEIGHTS.invitation_opened} more.`}</p>
       <RankLink variant="home" who={who} />
+    </section>
+  );
+}
+
+/**
+ * The compact karma line on the invitation screen.
+ *
+ *  - Before the experiment is finished the +10 is NOT earned yet: the database credits it once both
+ *    invitations have been shared. It is shown outlined and softly pulsing, as "ready to add".
+ *  - Once finished it is shown filled, with a check, as earned.
+ *  - Points from invitations that someone has really opened are earned straight away (the leaderboard
+ *    counts them regardless), and are shown as earned.
+ *
+ * Display only: reads the participant's own home state, writes nothing, awards nothing.
+ */
+export function KarmaSummary({ state }: { state: MyState | null }) {
+  const karma = useMemo(() => myKarma(state), [state]);
+  const inv = useMemo(() => inviteKarma(state), [state]);
+  const community = useMemo(() => communityLabel(state), [state]);
+  if (!state?.participant) return null;
+
+  const where = community ?? 'your Pipeline';
+  if (karma) {
+    return (
+      <section className="karma-summary is-earned fade-up" data-testid="karma-summary" aria-label="Your karma">
+        <span className="karma-badge is-earned" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5 10 17 19 7" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+        <div className="karma-summary-text">
+          <p className="karma-summary-main" data-testid="karma-earned">
+            <b>+{karma.total} Karma</b> earned
+          </p>
+          <p className="karma-summary-sub">Added to {where}</p>
+        </div>
+        <a className="karma-summary-link" href={CHALLENGE_LINK} target="_blank" rel="noopener noreferrer" data-testid="karma-link">
+          View the Pipeline Challenge <span aria-hidden="true">→</span>
+        </a>
+      </section>
+    );
+  }
+  return (
+    <section className="karma-summary is-pending fade-up" data-testid="karma-summary" aria-label="Your karma">
+      <span className="karma-badge is-pending" aria-hidden="true">+{KARMA_WEIGHTS.completed_response}</span>
+      <div className="karma-summary-text">
+        <p className="karma-summary-main" data-testid="karma-pending">
+          <b>+{KARMA_WEIGHTS.completed_response} Karma</b> ready to add
+        </p>
+        <p className="karma-summary-sub">Send both invitations to add it to {where}.</p>
+        {inv.earned > 0 && <p className="karma-summary-sub earned-line" data-testid="karma-invites-earned">+{inv.earned} earned from opened invitations</p>}
+      </div>
+      <a className="karma-summary-link" href={CHALLENGE_LINK} target="_blank" rel="noopener noreferrer" data-testid="karma-link">
+        View the Pipeline Challenge <span aria-hidden="true">→</span>
+      </a>
     </section>
   );
 }
