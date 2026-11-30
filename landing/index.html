@@ -81,7 +81,7 @@
         </form>
         <p class="fine rise" style="--d:1.5s">By joining, you agree to get Pipeline updates by email. Unsubscribe anytime.</p>
       </div>
-      <a class="cue" href="#path" aria-label="Scroll to learn more"><span></span></a>
+      <a class="cue" href="#path" aria-label="Scroll down to the next section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5 12 16.5 19 9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </section>
 
     <section class="path" id="path">
@@ -160,9 +160,38 @@
               <p class="ch-note" data-ch-how-note></p>
             </div>
           </details>
+
+          <div class="gr-cta">
+            <button type="button" class="gr-open" data-gr-open>+ Submit a new group to Pipeline</button>
+            <p>Have a team, club, or community you’d like to see on Pipeline?</p>
+          </div>
         </div>
       </div>
     </section>
+
+    <dialog class="gr-dialog" data-gr-dialog aria-labelledby="gr-title">
+      <form class="gr-form" data-gr-form novalidate>
+        <button type="button" class="gr-close" data-gr-close aria-label="Close">×</button>
+        <div class="gr-body" data-gr-body>
+          <h2 id="gr-title">Bring your group to Pipeline.</h2>
+          <p class="gr-lede">We’ll reach out with instructions on how to get your group started.</p>
+          <label for="gr-name">Group name</label>
+          <input id="gr-name" name="group_name" type="text" maxlength="120" autocomplete="organization" required>
+          <label for="gr-desc">Brief description</label>
+          <textarea id="gr-desc" name="description" rows="4" maxlength="1500" placeholder="A few sentences about your group." required></textarea>
+          <label for="gr-email">Email address</label>
+          <input id="gr-email" name="email" type="email" inputmode="email" maxlength="254" autocomplete="email" required>
+          <input class="hp" name="company" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="gr-status" role="status" aria-live="polite" data-gr-status></p>
+          <button type="submit" class="gr-submit"><span class="btn-label">Submit Request</span></button>
+        </div>
+        <div class="gr-done" data-gr-done hidden>
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5 12.5 10 17 19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <p>Request received. We’ll be in touch with next steps.</p>
+          <button type="button" class="gr-submit" data-gr-close>Close</button>
+        </div>
+      </form>
+    </dialog>
 
     <section class="closing" id="join">
       <div class="wrap narrow">
@@ -194,5 +223,6 @@
   <script src="challenge-config.js"></script>
   <script src="main.js"></script>
   <script src="challenge.js"></script>
+  <script src="group-request.js"></script>
 </body>
 </html>

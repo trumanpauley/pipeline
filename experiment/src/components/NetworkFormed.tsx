@@ -1,51 +1,72 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 /** Motion is reduced: show the finished picture briefly instead of animating it. */
 const reducedMotion = () =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-// A small connected network: a hub and the people around it. [x, y] in a 240 x 150 box.
-const NODES: [number, number][] = [
-  [120, 75], // hub (you)
-  [58, 40], [188, 36], [40, 104], [196, 108], [118, 20], [122, 132], [84, 84],
-];
-const EDGES: [number, number][] = [[0, 7], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [1, 5], [5, 2], [3, 6], [6, 4], [1, 7], [3, 7]];
+/** Total length of the moment. Tap anywhere to continue sooner. */
+const TOTAL_MS = 3800;
+const REDUCED_MS = 2000;
+/** The number counts up between these points on the timeline. */
+const COUNT_FROM = 2200;
+const COUNT_MS = 800;
 
 /**
- * About two seconds, right after someone finishes their questions: a network forms, then
- * "You just strengthened your Pipeline." and the +10 that is waiting for their group.
+ * Right after someone finishes their questions: the three connected nodes of the Pipeline logo
+ * appear and the arc between them draws, the logo glows once, and then
+ * "You just strengthened your Pipeline." with the karma counting up appears.
  *
- * The +10 is shown as ready to add, never as earned: the database credits it once both invitations
- * have been shared. Pure CSS/SVG, no libraries. With reduced motion the finished frame is shown
- * without movement. Tap anywhere to skip. It writes nothing and awards nothing.
+ * The group line says "Added to {group}" only when the database has already credited the karma
+ * (`credited`). Otherwise it says "Ready to add to {group}", because the +10 is credited once both
+ * invitations have been shared. It writes nothing and awards nothing. Pure CSS/SVG, no libraries.
  */
-export function NetworkFormed({ community, reward, onDone }: { community: string | null; reward: number; onDone: () => void }) {
+export function NetworkFormed({ community, reward, credited, onDone }: {
+  community: string | null; reward: number; credited: boolean; onDone: () => void;
+}) {
   const reduce = reducedMotion();
+  const [shown, setShown] = useState(reduce ? reward : 0);
+
   useEffect(() => {
-    const t = window.setTimeout(onDone, reduce ? 1700 : 2500);
+    const t = window.setTimeout(onDone, reduce ? REDUCED_MS : TOTAL_MS);
     return () => window.clearTimeout(t);
   }, [onDone, reduce]);
 
+  useEffect(() => {
+    if (reduce) return;
+    let raf = 0;
+    const start = performance.now() + COUNT_FROM;
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / COUNT_MS));
+      setShown(Math.round(reward * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [reduce, reward]);
+
+  const group = community ?? 'your Pipeline';
   return (
     <main className="formed" role="status" aria-live="polite" onClick={onDone} data-testid="network-formed">
-      <svg className="formed-net" viewBox="0 0 240 150" aria-hidden="true">
-        {EDGES.map(([a, b], i) => (
-          <line
-            key={`e${i}`} className="formed-edge" pathLength={1}
-            x1={NODES[a][0]} y1={NODES[a][1]} x2={NODES[b][0]} y2={NODES[b][1]}
-            style={{ animationDelay: `${0.25 + i * 0.07}s` }}
-          />
-        ))}
-        {NODES.map(([x, y], i) => (
-          <circle
-            key={`n${i}`} className={`formed-node ${i === 0 ? 'is-hub' : ''}`} cx={x} cy={y} r={i === 0 ? 5.5 : 3.4}
-            style={{ animationDelay: `${0.08 + i * 0.08}s` }}
-          />
-        ))}
+      <div className="formed-glow" aria-hidden="true" />
+      <svg className="formed-logo" viewBox="10.5 14.3 185.3 56.6" aria-hidden="true">
+        <defs>
+          <linearGradient id="formed-arc" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#5E74D4" /><stop offset="1" stopColor="#BCCBFF" />
+          </linearGradient>
+          <filter id="formed-blur" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="2.4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <g className="formed-pulse">
+          <path className="formed-arc" pathLength={1} d="M26.5 56.9 Q103.1 -0.3 179.8 56.9" fill="none" stroke="url(#formed-arc)" strokeWidth="2.6" strokeLinecap="round" />
+          <circle className="formed-node n1" cx="26.5" cy="56.9" r="5.2" fill="#6C82DA" />
+          <circle className="formed-node n2" cx="103.1" cy="28.3" r="6.5" fill="#B3C2FF" />
+          <circle className="formed-node n3" cx="179.8" cy="56.9" r="8" fill="#FFFFFF" filter="url(#formed-blur)" />
+        </g>
       </svg>
       <h1 className="formed-title">You just strengthened your Pipeline.</h1>
-      <p className="formed-karma"><b>+{reward}</b> Karma</p>
-      <p className="formed-sub">Ready to add to {community ?? 'your Pipeline'}</p>
+      <p className="formed-karma" aria-label={`Plus ${reward} karma`}><b aria-hidden="true">+{shown}</b> Karma</p>
+      <p className="formed-sub">{credited ? 'Added to' : 'Ready to add to'} {group}</p>
     </main>
   );
 }
