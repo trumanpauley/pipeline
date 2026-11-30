@@ -12,7 +12,7 @@ import { COMFORT_QUESTION, ClosenessMeter, PRIVATE_NOTE, ScaleQuestion } from '.
 import { LandingIntro } from '../components/LandingIntro';
 import { JoinForm, type Eligibility, type JoinFormState, type JoinMode, type JoinSubmit } from '../components/JoinForm';
 import { DemoLinks } from './HomePage';
-import { Button, Constellation, Loading, Screen } from '../components/ui';
+import { Button, ArcMark, Loading, Screen } from '../components/ui';
 
 type Step = 'loading' | 'intro' | 'classify' | 'closeness' | 'comfort' | 'join' | 'joining' | 'message';
 
@@ -275,7 +275,7 @@ export function InvitePage({ token, session }: { token: string; session: Session
     return (
       <Screen className="center">
         <div className="stack fade-up text-center">
-          <Constellation small />
+          <ArcMark />
           <h1 className="title">{message.title}</h1>
           {message.body && <p className="muted">{message.body}</p>}
           {message.cta && <Button onClick={() => navigate('/')}>{message.cta}</Button>}

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 
 export function Screen({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
@@ -82,25 +82,28 @@ export function Loading() {
   );
 }
 
-/** Ambient network: a few nodes that draw their links in, then breathe. */
-export function Constellation({ small = false }: { small?: boolean }) {
-  const nodes = [
-    [50, 50], [22, 28], [80, 24], [18, 72], [76, 78], [50, 12], [92, 52], [8, 46],
-  ];
-  const links = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 5], [2, 5], [2, 6], [3, 7], [1, 7]];
+/**
+ * The Pipeline arc: three nodes appear, the arc draws between them, and the mark glows once.
+ * The same moment as the karma animation (NetworkFormed), at logo size, for quiet screens.
+ */
+export function ArcMark() {
+  const id = useId().replace(/:/g, '');
   return (
-    <svg className={`constellation ${small ? 'is-small' : ''}`} viewBox="0 0 100 100" aria-hidden="true">
-      {links.map(([a, b], i) => (
-        <line
-          key={i}
-          x1={nodes[a][0]} y1={nodes[a][1]} x2={nodes[b][0]} y2={nodes[b][1]}
-          style={{ animationDelay: `${0.25 + i * 0.09}s` }}
-        />
-      ))}
-      {nodes.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={i === 0 ? 2.6 : 1.6} className={i === 0 ? 'core' : ''}
-          style={{ animationDelay: `${i * 0.07}s` }} />
-      ))}
+    <svg className="arc-mark" viewBox="35.5 46.9 111.3 44.6" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#5E74D4" /><stop offset="1" stopColor="#BCCBFF" />
+        </linearGradient>
+        <filter id={`${id}-f`} x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="2.4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+      <g className="am-pulse">
+        <path className="am-arc" pathLength={1} d="M51.5 77.6 Q91.2 44.3 130.8 77.6" fill="none" stroke={`url(#${id}-g)`} strokeWidth="2.6" strokeLinecap="round" />
+        <circle className="am-node n1" cx="51.5" cy="77.6" r="4.9" fill="#6C82DA" />
+        <circle className="am-node n2" cx="91.2" cy="60.9" r="5.5" fill="#B3C2FF" />
+        <circle className="am-node n3" cx="130.8" cy="77.6" r="6.5" fill="#FFFFFF" filter={`url(#${id}-f)`} />
+      </g>
     </svg>
   );
 }

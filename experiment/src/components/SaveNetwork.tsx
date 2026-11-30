@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { formatPhone, normalizePhone } from '../lib/phone';
-import { Button, Constellation, ErrorText } from './ui';
+import { Button, ArcMark, ErrorText } from './ui';
 
 type Step = 'phone' | 'code' | 'done';
 
@@ -74,7 +74,7 @@ export function SaveNetworkOverlay({ onClose }: { onClose: (changed: boolean) =>
       <div className="waitlist-inner">
         {step === 'phone' && (
           <form className="stack" onSubmit={submitPhone}>
-            <Constellation small />
+            <ArcMark />
             <p className="eyebrow fade-up" style={{ animationDelay: '.2s' }}>Your network</p>
             <h1 className="display small fade-up" style={{ animationDelay: '.35s' }}>Keep your network.</h1>
             <p className="muted fade-up" style={{ animationDelay: '.5s' }}>

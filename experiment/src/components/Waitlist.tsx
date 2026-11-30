@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type MyAccount } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { isEmail } from './EmailAuth';
-import { Button, Check, Constellation, ErrorText } from './ui';
+import { Button, Check, ArcMark, ErrorText } from './ui';
 
 type Mode = 'waitlist' | 'link';
 type Step = 'form' | 'code' | 'done';
@@ -76,7 +76,7 @@ export function WaitlistOverlay({
       <div className="waitlist-inner">
         {step === 'form' && (
           <form className="stack" onSubmit={submit}>
-            <Constellation small />
+            <ArcMark />
             <p className="eyebrow fade-up" style={{ animationDelay: '.2s' }}>
               {mode === 'waitlist' ? 'Early access' : 'Your network'}
             </p>

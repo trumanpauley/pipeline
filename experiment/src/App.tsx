@@ -6,7 +6,7 @@ import { HomePage } from './pages/HomePage';
 import { AdminPage } from './pages/AdminPage';
 import { ExperimentPage } from './pages/ExperimentPage';
 import { RESERVED_SLUGS } from './lib/sharing';
-import { Constellation, Loading, Screen } from './components/ui';
+import { ArcMark, Loading, Screen } from './components/ui';
 
 export function App() {
   const path = usePath();
@@ -43,7 +43,7 @@ function InvalidInvite() {
   return (
     <Screen className="center">
       <div className="stack fade-up text-center">
-        <Constellation small />
+        <ArcMark />
         <h1 className="title">This link isn’t active.</h1>
         <p className="muted">Ask the person who sent it for a new one.</p>
       </div>

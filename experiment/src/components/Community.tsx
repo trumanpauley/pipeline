@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type MyAccount } from '../lib/api';
 import { isEmail } from './EmailAuth';
-import { Button, Check, Constellation, ErrorText } from './ui';
+import { Button, Check, ArcMark, ErrorText } from './ui';
 
 const RESEARCH_TEXT = 'I’m interested in participating in future Pipeline experiments.';
 const PRIVACY =
@@ -79,7 +79,7 @@ export function CommunityOverlay({
       <div className="waitlist-inner">
         {step === 'form' && (
           <form className="stack" onSubmit={join} noValidate>
-            <Constellation small />
+            <ArcMark />
             <h1 className="display small fade-up" style={{ animationDelay: '.2s' }}>Be part of what’s next.</h1>
             <p className="muted fade-up" style={{ animationDelay: '.35s' }}>
               Pipeline is building a new way to discover connections through shared communities. Join our
