@@ -6,7 +6,7 @@ export const GUIDE = {
   'tab-updates': { title: 'Updates', body: 'Members ask for advice, introductions, and referrals here. Offer help and earn karma when it is confirmed.' },
   'tab-members': { title: 'People', body: 'Everyone in this Pipeline, recommended first. Tap a profile to message them or ask a mutual connection for an introduction.' },
   'tab-opportunities': { title: 'Opportunities', body: 'Referrals, coffee chats, and internships that members are offering, each linked to the person behind it.' },
-  search: { title: 'Find a way in', body: 'Search people, companies, and industries. Pipeline lights up a route through confirmed connections, shared Pipelines, and your private answers.' },
+  search: { title: 'Find a way in', body: 'Search people, companies, and industries. Pipeline lights up a route through confirmed connections, shared Pipelines, and your private answers. Searching is always free; asking for an introduction costs karma, refunded if it falls through.' },
   profile: { title: 'Profiles', body: 'See what you have in common and who can introduce you. Introductions come from people who already know you both.' },
   notices: { title: 'Notifications', body: 'Replies, introductions, and karma confirmations land here.' },
   discover: { title: 'Discover', body: 'Pipelines connected to people you already know. Joining one opens its members up to your search.' },

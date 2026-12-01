@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { ComfortSheet } from '../../components/ComfortSheet';
+import { IntroStatusCard, MembershipSwitch, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
+import { IntroSheet } from '../../components/IntroSheet';
+import { introPrice } from '../../data/economy';
 import { InfoTip } from '../../components/Hint';
 import { NetworkGraph, pipeLabel, routePipelineIds } from '../../components/NetworkGraph';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID, subtitle } from '../../data/people';
@@ -19,10 +22,12 @@ export function SearchOverlay({
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const { joined, comfort } = useStore();
+  const { joined, comfort, requests } = useStore();
   const tour = useTour();
   const [why, setWhy] = useState(false);
   const [rating, setRating] = useState<string | null>(null);
+  const [introFor, setIntroFor] = useState<string[] | null>(null);
+  const [foundKey, setFoundKey] = useState<string | null>(null);
   const term = q.trim().toLowerCase();
 
   // The tour can open Search with a query already typed out.
@@ -63,7 +68,14 @@ export function SearchOverlay({
     ? routePipelineIds(route.path).filter((x): x is string => !!x).map(pipeLabel) : [], [route]);
 
   const pick = (id: string) => { if (id === selected && id === target) return onPerson(id); setTarget(id); setSelected(id); };
-  const viaForTarget = route && route.path.length > 2 ? route.path[1] : null;
+  // "Connection found!" lands once the route has finished drawing; the introduction option follows it.
+  const routeKey = target && route ? `${target}:${route.path.join('>')}` : null;
+  const found = !!routeKey && foundKey === routeKey;
+  const chain = route && route.path.length > 2 ? route.path.slice(1, -1) : [];
+  const price = route ? introPrice(route.path) : 0;
+  const afford = useCanAfford(price);
+  const latest = target ? requests.find((r) => r.target === target) : undefined;
+  const canRequest = chain.length > 0 && (!latest || latest.status === 'declined' || latest.status === 'expired');
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Search">
@@ -77,7 +89,7 @@ export function SearchOverlay({
       <div className="search-body">
         <div className="search-graph">
           <NetworkGraph target={target} routes={routes} selected={selected} onSelect={(id) => { setSelected(id); }}
-            onRevealed={() => tour.emit('routeRevealed')} />
+            onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
           <div className="route-card" aria-live="polite">
             {!target || !sel ? (
               <p className="route-idle"><Icon name="network" size={16} /> Your network. Search a person, company, or industry and a route lights up.</p>
@@ -87,6 +99,15 @@ export function SearchOverlay({
                   <Avatar person={sel} size={38} />
                   <span><strong>{sel.name}</strong><span className="fine">{subtitle(sel)}</span></span>
                 </div>
+                {route && selected === target && (found
+                  ? (
+                    <div className="found" key={routeKey} role="status">
+                      <span className="found-ico"><Icon name="spark" size={16} /></span>
+                      <strong>Connection found!</strong>
+                      <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>
+                    </div>
+                  )
+                  : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
                 {route && selected === target && (
                   <p className="route-path">
                     <Icon name="route" size={15} />
@@ -108,12 +129,25 @@ export function SearchOverlay({
                 )}
                 {selected !== target && onPath && <p className="route-path"><Icon name="route" size={15} /> Can introduce you to {first(PEOPLE_BY_ID[target].name)}</p>}
                 {selected !== target && !onPath && selected !== JOHN_ID && <p className="route-path"><Icon name="users" size={15} /> {sharedPipelines(JOHN_ID, selected!).map(pipeLabel).slice(0, 2).join(', ') || 'In your wider network'}</p>}
+                {selected === target && found && route && (
+                  <div className="cta-block fade-up">
+                    {latest && <IntroStatusCard id={latest.id} compact />}
+                    {canRequest && (
+                      <>
+                        <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor(chain)}>
+                          Request introduction <span className="cta-dot">·</span> <Price price={price} inline />
+                        </button>
+                        <Reassure price={price} />
+                      </>
+                    )}
+                    {!chain.length && (
+                      <button className="btn btn-primary cta" onClick={() => onPerson(target!, null)}>
+                        Send message <span className="cta-dot">·</span> <span className="price inline">Free</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="row route-actions">
-                  {selected === target && (
-                    <button className="btn btn-primary compact" onClick={() => onPerson(target, viaForTarget)}>
-                      {viaForTarget ? 'Request introduction' : 'Send message'}
-                    </button>
-                  )}
                   {selected !== target && onPath && (
                     <button className="btn btn-primary compact" onClick={() => onPerson(target, selected)}>Ask {first(sel.name)} to introduce you</button>
                   )}
@@ -133,6 +167,7 @@ export function SearchOverlay({
         </div>
 
         <div className="search-results">
+          {found && chain.length > 0 && <MembershipSwitch />}
           {!term && (
             <div className="stack-s">
               <p className="eyebrow">Try</p>
@@ -177,6 +212,7 @@ export function SearchOverlay({
           {term && !people.length && !pipes.length && !opps.length && <p className="muted">No matches in this fictional network.</p>}
         </div>
       </div>
+      {introFor && target && <IntroSheet target={target} via={introFor} onClose={() => setIntroFor(null)} />}
       {rating && <ComfortSheet id={rating} onClose={() => { setRating(null); setSelected(target); }} />}
     </div>
   );

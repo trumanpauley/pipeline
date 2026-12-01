@@ -5,11 +5,13 @@ import { useStore } from '../lib/store';
 import { useTour } from '../lib/tour';
 import { Glyph, Icon, Sheet } from './bits';
 import { InfoTip } from './Hint';
+import { IntroStatusCard } from './IntroEconomy';
+import { ECONOMY } from '../data/economy';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function KarmaSheet({ onClose }: { onClose: () => void }) {
-  const { personalKarma, pipelineKarma, joined, log } = useStore();
+  const { availableKarma, reservedKarma, pipelineKarma, joined, log, requests, ledger, membership } = useStore();
   const tour = useTour();
   useEffect(() => { tour.emit('karmaOpened'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -23,10 +25,12 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
         <span className="karma-orb"><Icon name="zap" size={22} /></span>
         <div className="grow">
           <p className="eyebrow">Your karma <InfoTip id="karma" /></p>
-          <p className="karma-big">{fmt(personalKarma)}</p>
+          <p className="karma-big">{fmt(availableKarma)}</p>
+          {reservedKarma > 0 && <p className="fine karma-held"><Icon name="clock" size={13} /> {reservedKarma} more is reserved for pending introductions</p>}
         </div>
       </div>
-      <p className="muted karma-line">Earned by helping people in your Pipelines. Every point you earn also counts for the Pipeline where you helped.</p>
+      <p className="muted karma-line">Earned by helping people in your Pipelines, and spent to activate your network. Every point you earn also counts for the Pipeline where you helped; spending never lowers it.</p>
+      <p className="muted karma-line">Searching your network is free. Asking for an introduction costs karma, held until it happens and refunded if it falls through.{membership === 'institution' ? ` Your ${ECONOMY.sponsor} membership covers introductions, so you keep your karma.` : ''}</p>
 
       <details className="how" open>
         <summary>How karma works</summary>
@@ -34,6 +38,10 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
           {Object.values(KARMA_VALUES).map((v) => (
             <li key={v.label}><span>{v.label}</span><b>+{v.points}</b></li>
           ))}
+        </ul>
+        <ul className="how-list">
+          <li><span>Search your network</span><b>Free</b></li>
+          <li><span>Introduction (per person)</span><b>{ECONOMY.introPerIntermediary}</b></li>
         </ul>
         <p className="fine">Karma rewards help that someone confirms was useful. It does not count popularity, follower counts, or how often you post. These point values are illustrative for this demo.</p>
       </details>
@@ -64,6 +72,27 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
           })}
         </ol>
       </section>
+
+      {requests.length > 0 && (
+        <section className="stack-s">
+          <h3 className="eyebrow">Introduction requests</h3>
+          <div className="stack-s">{requests.map((r) => <IntroStatusCard key={r.id} id={r.id} compact />)}</div>
+        </section>
+      )}
+
+      {ledger.length > 0 && (
+        <section className="stack-s">
+          <h3 className="eyebrow">Karma activity</h3>
+          <ul className="contrib">
+            {ledger.map((l) => (
+              <li key={l.id} className={l.fresh ? 'is-fresh' : ''}>
+                <span><strong>{l.label}</strong></span>
+                <b className={l.amount > 0 ? 'is-plus' : l.amount < 0 ? 'is-minus' : ''}>{l.amount > 0 ? `+${l.amount}` : l.amount < 0 ? `−${-l.amount}` : l.kind === 'covered' ? 'Included' : 'Spent'}</b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="stack-s">
         <h3 className="eyebrow">Your contributions</h3>

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import {
   ArrowRight, ArrowUp, Bell, Briefcase, Check, ChevronLeft, Compass, Eye, EyeOff, Handshake, Info, LayoutGrid,
   Lightbulb, MapPin, MessageCircleQuestion, Network, Play, Plus, RotateCcw, Route, Search, Send, Sparkles, Trophy,
-  Users, X, Zap, Lock, CircleHelp, CircleDot,
+  Users, X, Zap, Lock, CircleHelp, CircleDot, ShieldCheck, Clock, GraduationCap, User, Undo2, Hourglass,
 } from 'lucide-react';
 import { initials } from '../data/people';
 import type { Person, PipelineKind } from '../data/types';
@@ -65,6 +65,7 @@ const ICONS = {
   spark: Sparkles, users: Users, pin: MapPin, info: Info, zap: Zap, handshake: Handshake, network: Network,
   compass: Compass, reset: RotateCcw, arrow: ArrowRight, bulb: Lightbulb, question: MessageCircleQuestion,
   briefcase: Briefcase, up: ArrowUp, lock: Lock, help: CircleHelp, dial: CircleDot, play: Play, eye: Eye, eyeoff: EyeOff, route: Route, trophy: Trophy,
+  shield: ShieldCheck, clock: Clock, school: GraduationCap, user: User, refund: Undo2, hourglass: Hourglass,
 } as const;
 export type IconName = keyof typeof ICONS;
 /** Lucide icons, drawn at one consistent weight across the app. */

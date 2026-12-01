@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DemoMenu, TourLayer } from '../../components/TourUI';
 import { HelpSheet } from '../../components/HelpSheet';
+import { IntroMoment } from '../../components/IntroMoment';
 import { KarmaEarned } from '../../components/KarmaEarned';
 import { KarmaSheet } from '../../components/KarmaSheet';
 import { NetworkBuilder } from '../../components/NetworkBuilder';
@@ -16,7 +17,7 @@ import { ProfileSheet } from './ProfileSheet';
 
 export function PipelineFirst() {
   const path = usePath();
-  const { markRead, earned, resetNonce } = useStore();
+  const { markRead, earned, resetNonce, moment, clearMoment } = useStore();
   const tour = useTour();
   const [search, setSearch] = useState<string | null>(null); // null = closed; string = initial query
   const [notices, setNotices] = useState(false);
@@ -66,6 +67,10 @@ export function PipelineFirst() {
       {celebrate && (
         <KarmaEarned result={celebrate} onClose={() => setCelebrate(null)}
           onStandings={() => { setCelebrate(null); setKarma(true); }} />
+      )}
+      {moment && (
+        <IntroMoment key={`${moment.request.id}-${moment.kind}`} moment={moment} onClose={clearMoment}
+          onKarma={() => { clearMoment(); setKarma(true); }} />
       )}
       <TourLayer nextPostId={() => nextRequest()?.postId ?? null} />
       <DemoMenu />

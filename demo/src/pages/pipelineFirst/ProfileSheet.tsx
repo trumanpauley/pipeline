@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Avatar, Icon, Sheet } from '../../components/bits';
 import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
+import { IntroStatusCard, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
+import { IntroSheet } from '../../components/IntroSheet';
+import { introPrice } from '../../data/economy';
 import { describeEntry } from '../../data/comfort';
 import { openTo, overlappingAffiliations, sharedInterests } from '../../data/context';
 import { JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
@@ -22,7 +25,8 @@ function draftFor(targetId: string, via: string | null): string {
 
 export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via?: string | null; onClose: () => void }) {
   const p = PEOPLE_BY_ID[id];
-  const { intros, sendIntro, comfort } = useStore();
+  const { intros, sendIntro, comfort, requests } = useStore();
+  const [introVia, setIntroVia] = useState<string[] | null>(null);
   const [rating, setRating] = useState(false);
   // People who can introduce you, in the order Pipeline would recommend them.
   const paths = routesTo(id, comfort).filter((r) => r.path.length === 3).map((r) => ({ via: r.path[1] }));
@@ -33,7 +37,14 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
   const sent = intros[id];
   const shared = p.pipelines.filter((x) => JOHN.pipelines.includes(x));
 
+  const price = introPrice([JOHN_ID, via ?? '', id]);
+  const afford = useCanAfford(price);
+  const latest = requests.find((r) => r.target === id);
+  const canRequest = !latest || latest.status === 'declined' || latest.status === 'expired';
+
   const compose = (v: string | null) => {
+    // An introduction goes through the karma flow; a message to a direct connection is free.
+    if (v) { setVia(v); setIntroVia([v]); return; }
     setVia(v);
     setText(draftFor(id, v));
     setComposing(true);
@@ -104,12 +115,13 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
         <div className="chips">{p.interests.map((i) => <span key={i} className="chip ghost">{i}</span>)}</div>
       </section>
 
+      {latest && <IntroStatusCard id={latest.id} />}
       {sent ? (
         <div className="sent">
           <Icon name="check" />
           {sent.via ? `Introduction requested through ${PEOPLE_BY_ID[sent.via].name}` : 'Message sent'} (simulated)
         </div>
-      ) : composing ? (
+      ) : latest && !canRequest ? null : composing ? (
         <div className="compose">
           <textarea className="input textarea" rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" />
           <div className="row">
@@ -142,15 +154,17 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
             {direct > 0 ? (
               <>
                 <button className="btn btn-primary" onClick={() => compose(null)}>Send message</button>
-                {via && <button className="btn btn-secondary" onClick={() => compose(via)}>Ask for intro</button>}
+                {via && <button className="btn btn-secondary" onClick={() => compose(via)} disabled={!afford}>Ask for intro <Price price={price} inline /></button>}
               </>
             ) : (
-              <button className="btn btn-primary" onClick={() => compose(via)} disabled={!via}>Request introduction</button>
+              <button className="btn btn-primary" onClick={() => compose(via)} disabled={!via || !afford}>Request introduction {via && <><span className="cta-dot">·</span> <Price price={price} inline /></>}</button>
             )}
           </div>
+          {via && <div className="cta-block"><Reassure price={price} /></div>}
         </>
       )}
     </Sheet>
+    {introVia && <IntroSheet target={id} via={introVia} onClose={() => setIntroVia(null)} />}
     {rating && <ComfortSheet id={id} onClose={() => setRating(false)} />}
     </>
   );

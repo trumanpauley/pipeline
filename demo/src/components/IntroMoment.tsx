@@ -1,0 +1,79 @@
+import { useEffect } from 'react';
+import { ECONOMY, type IntroMoment as Moment } from '../data/economy';
+import { PEOPLE_BY_ID } from '../data/people';
+import { useCountUp } from '../lib/useCountUp';
+import { BrandArc } from './BrandArc';
+import { Avatar, Icon } from './bits';
+import { firstName } from './NetworkGraph';
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+/** A completed introduction pays the people who made it; a failed one returns your karma. Same language as the earn screen. */
+export function IntroMoment({ moment, onClose, onKarma }: { moment: Moment; onClose: () => void; onKarma: () => void }) {
+  const m = moment;
+  const r = m.request;
+  const target = firstName(PEOPLE_BY_ID[r.target].name);
+  const refund = m.kind === 'refunded';
+  const done = m.kind === 'completed';
+  const amount = refund ? r.price : done && !r.covered ? r.price : 0;
+  const plus = useCountUp(0, amount, 700, 950);
+  const mine = useCountUp(m.availableBefore, m.availableAfter, 900, 1500);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+
+  const helpers = r.via.map((v) => PEOPLE_BY_ID[v]);
+  const title = done ? 'Introduction made' : refund ? 'Karma refunded' : 'Introduction did not go through';
+  const sub = done
+    ? `${helpers.map((h) => h.name).join(' and ')} introduced you to ${PEOPLE_BY_ID[r.target].name}.`
+    : refund
+      ? `${helpers[0].name} ${m.reason === 'expired' ? 'did not respond in time' : 'could not make the introduction'}, so your reserved karma is back.`
+      : `Nothing was charged: your ${ECONOMY.sponsor} membership covers introductions.`;
+
+  return (
+    <div className={`earned ${refund ? 'is-refund' : ''}`} role="dialog" aria-modal="true" aria-labelledby="moment-title" aria-live="polite">
+      <div className="earned-in">
+        <BrandArc className="earned-arc" />
+        {amount > 0 && (
+          <p className="earned-plus" aria-label={`${refund ? 'Plus' : 'Minus'} ${amount} karma`}>{refund ? '+' : '−'}{plus}<span> karma</span></p>
+        )}
+        <h2 id="moment-title" className="earned-title">{title}</h2>
+        <p className="muted earned-sub">{sub}</p>
+
+        {(refund || (done && !r.covered)) && (
+          <dl className="earned-rows">
+            <div className="e-row">
+              <dt>Available karma</dt>
+              <dd><b>{fmt(mine)}</b>{refund && <span className="e-gain">+{r.price} refunded</span>}{done && <span className="e-spent">{r.price} spent</span>}</dd>
+            </div>
+          </dl>
+        )}
+        {done && (
+          <dl className="earned-rows earned-rewards">
+            {m.rewards.map((rw) => (
+              <div key={rw.person} className="e-row">
+                <dt className="e-who"><Avatar person={PEOPLE_BY_ID[rw.person]} size={28} /> {PEOPLE_BY_ID[rw.person].name}</dt>
+                <dd><span className="e-gain">+{rw.points} karma earned</span></dd>
+              </div>
+            ))}
+            {r.covered && (
+              <div className="e-row"><dt><Icon name="school" size={15} /> Covered by {ECONOMY.sponsor}</dt><dd><span className="e-spent">No karma used</span></dd></div>
+            )}
+          </dl>
+        )}
+        <p className="fine earned-why">
+          {done
+            ? `Karma is earned when an introduction actually happens, not for accepting a request.`
+            : refund ? `Karma is only spent when ${target} is actually introduced to you.` : `Your request to ${target} has closed.`}
+        </p>
+        <div className="row earned-actions">
+          <button className="btn btn-secondary" onClick={onKarma}>Karma activity</button>
+          <button className="btn btn-primary" autoFocus onClick={onClose}>Continue</button>
+        </div>
+      </div>
+    </div>
+  );
+}

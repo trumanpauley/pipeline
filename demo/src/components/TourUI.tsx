@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { PEOPLE_BY_ID } from '../data/people';
 import { STAGES, tourVia, useTour } from '../lib/tour';
 import { BrandArc } from './BrandArc';
+import { MembershipSwitch } from './IntroEconomy';
 import { Icon } from './bits';
 
 function Segments({ stage, animate }: { stage: number; animate?: boolean }) {
@@ -128,7 +129,8 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
 /** Small floating control: restart the tour, switch hints off, or reset the demo for the next audience. */
 export function DemoMenu() {
   const tour = useTour();
-  const { hintsOn, setHintsOn, reset } = useStore();
+  const { hintsOn, setHintsOn, reset, requests, resolveIntro } = useStore();
+  const pending = requests.filter((r) => r.status === 'pending');
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -149,6 +151,23 @@ export function DemoMenu() {
           <button role="menuitem" onClick={() => { setOpen(false); tour.start(0); }}>
             <Icon name="play" size={16} /> {tour.active ? 'Restart guided tour' : 'Start guided tour'}
           </button>
+          <div className="demo-sec" role="group" aria-label="Membership">
+            <span className="demo-sec-h">Membership</span>
+            <MembershipSwitch label={false} />
+
+          </div>
+          {pending.length > 0 && (
+            <div className="demo-sec" role="group" aria-label="Pending introductions">
+              <span className="demo-sec-h">Pending introductions</span>
+              {pending.map((r) => (
+                <div key={r.id} className="demo-pend">
+                  <span>{PEOPLE_BY_ID[r.target].name.split(' ')[0]} · {r.covered ? 'covered' : `${r.price} reserved`}</span>
+                  <button className="mini good" onClick={() => { setOpen(false); resolveIntro(r.id, 'completed'); }}>Completed</button>
+                  <button className="mini" onClick={() => { setOpen(false); resolveIntro(r.id, 'declined'); }}>Falls through</button>
+                </div>
+              ))}
+            </div>
+          )}
           <button role="menuitem" onClick={() => setHintsOn(!hintsOn)}>
             <Icon name={hintsOn ? 'eyeoff' : 'eye'} size={16} /> {hintsOn ? 'Hide hints' : 'Show hints'}
           </button>
