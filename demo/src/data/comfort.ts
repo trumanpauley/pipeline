@@ -1,3 +1,4 @@
+import { SEED_INTRO_COUNTS } from './ledger';
 /**
  * Private comfort ratings (demo). Everything here is simulated and lives only in this tab.
  *
@@ -33,11 +34,8 @@ export function describeEntry(e: ComfortEntry | undefined): string {
 }
 
 /** Fictional record of introductions people have made through Pipeline. Used only as a routing signal. */
-export const INTRO_HISTORY: Record<string, number> = {
-  natalie: 7, marcus: 6, lauren: 6, victor: 5, jamal: 5, jake: 5, diane: 5, hannah: 4, priya: 4, amara: 4, julia: 4,
-  ryan: 3, greg: 3, sam: 3, emily: 3, wes: 3, raj: 3, olivia: 2, kevin: 2, tyler: 2, grace: 2, alexei: 2,
-  ivy: 1, samir: 1, daniel: 1,
-};
+/** Successful introductions per person, counted from the seeded karma ledger (data/ledger.ts). */
+export const INTRO_HISTORY: Record<string, number> = SEED_INTRO_COUNTS;
 
 const hash01 = (s: string) => {
   let x = 2166136261;

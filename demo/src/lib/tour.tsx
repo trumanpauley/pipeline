@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { routesTo, sharedPipelines } from '../data/graph';
+import type { Membership } from '../data/ledger';
 import { JOHN_ID } from '../data/people';
 import { usePath } from './router';
 
@@ -7,23 +8,32 @@ import { usePath } from './router';
  * The guided pitch. It does not replace the app: each stage sends the visitor to a real screen,
  * points at the control to use, and moves on when they have actually done it.
  */
-export type StageId = 'pipelines' | 'comfort' | 'connections' | 'help' | 'karma';
-export const STAGES: { id: StageId; icon: 'grid' | 'dial' | 'network' | 'handshake' | 'zap'; title: string; blurb: string; task: string; done: string; cta: string }[] = [
+export type StageId = 'pipelines' | 'comfort' | 'connections' | 'spend' | 'refund' | 'help' | 'karma' | 'sponsored';
+export const STAGES: { id: StageId; icon: 'grid' | 'dial' | 'network' | 'handshake' | 'zap' | 'refund' | 'school'; title: string; blurb: string; task: string; done: string; cta: string }[] = [
   { id: 'pipelines', icon: 'grid', title: 'Your Pipelines',
     blurb: 'Your teams, clubs, house, classes, and jobs, each one a community you already belong to.',
     task: 'Open any Pipeline.', done: 'Every Pipeline has updates, people, and opportunities.', cta: 'Show me' },
   { id: 'comfort', icon: 'dial', title: 'Build your network',
     blurb: 'Tell Pipeline, privately, how comfortable you would feel reaching out to someone. It is how Pipeline learns who you can actually reach.',
     task: 'Rate how comfortable you would feel reaching out to {name}.', done: 'Private to you. Now see how Pipeline uses it.', cta: 'Show me' },
-  { id: 'connections', icon: 'network', title: 'Find connections',
-    blurb: 'Search anyone, and a route lights up through the people you already know, chosen with help from your private answers. Searching is free; activating a connection is what karma is for.',
-    task: 'Watch the route light up.', done: 'Tap Why this route? to see the reasons. Your answers are never shown.', cta: 'Show me' },
-  { id: 'help', icon: 'handshake', title: 'Help someone',
-    blurb: 'Members ask for advice, introductions, and referrals. You can be the one who helps.',
+  { id: 'connections', icon: 'network', title: 'Discover for free',
+    blurb: 'Search anyone and a route lights up through the people and Pipelines you already share. Searching is always free.',
+    task: 'Watch the connection appear.', done: 'Found for free. Karma only comes in when you ask for an introduction.', cta: 'Show me' },
+  { id: 'spend', icon: 'zap', title: 'Spend karma to connect',
+    blurb: 'For this step you are an independent member. Asking someone to introduce you costs karma, held in reserve while you wait.',
+    task: 'Tap Request introduction and send it.', done: 'Reserved, not spent. The introducer has been notified.', cta: 'Show me' },
+  { id: 'refund', icon: 'refund', title: 'Refunded if it falls through',
+    blurb: 'If the introduction is declined or expires, every karma comes back, and the introducer earns nothing.',
+    task: 'Under Demo, tap Declined.', done: 'Refunded in full. Karma is only spent when help actually happens.', cta: 'Show me' },
+  { id: 'help', icon: 'handshake', title: 'Earn karma by helping',
+    blurb: 'Members ask for advice, introductions, and referrals. Help someone and, once they confirm, you earn karma paid from their funding.',
     task: 'Tap Help on a request and send your reply.', done: 'Once they confirm, it counts.', cta: 'Show me' },
-  { id: 'karma', icon: 'zap', title: 'Earn karma',
-    blurb: 'Helping builds your reputation and lifts every community you belong to.',
-    task: 'See how your help moved the standings.', done: 'Strong networks are built by contributors.', cta: 'Show me' },
+  { id: 'karma', icon: 'zap', title: 'Your lifetime record',
+    blurb: 'Karma balance is what you can spend, and it is private. Lifetime karma earned is your public record of contributions, and spending never lowers it.',
+    task: 'Open your karma to compare the two.', done: 'Spend freely. Your record stays.', cta: 'Show me' },
+  { id: 'sponsored', icon: 'school', title: 'Sponsored by your university',
+    blurb: 'Universities can buy karma to sponsor their members. Harvard’s reserve pays your helpers, so your own balance is untouched.',
+    task: 'Request the same introduction, now covered by Harvard.', done: 'Harvard’s reserve pays the introducer. Your balance and lifetime karma stay yours.', cta: 'Show me' },
 ];
 
 /** The demo's example search, and the person Pipeline would first ask you to introduce you. */
@@ -37,6 +47,11 @@ export interface TourActions {
   closeOverlays: () => void;
   openKarma: () => void;
   openBuilder: (pipeline: string, startWith?: string, batch?: number) => void;
+  setMembership: (m: Membership) => void;
+  /** Is an introduction to the tour's target already pending or done? */
+  hasRequest: () => boolean;
+  /** Make sure there is a pending introduction to refund (used if the visitor skipped ahead). */
+  ensurePending: () => void;
   /** The next open request that earns karma, if any. */
   nextRequest: () => { id: string; pipeline: string; postId: string } | null;
 }
@@ -86,7 +101,7 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
     setWelcome(false); actions.current?.closeOverlays(); actions.current?.go('/');
     setStage(from); setPhase('intro'); setActive(true);
   }, []);
-  const skip = useCallback(() => { setActive(false); setWelcome(false); }, []);
+  const skip = useCallback(() => { setActive(false); setWelcome(false); actions.current?.setMembership('institution'); }, []);
   const dismissWelcome = useCallback(() => setWelcome(false), []);
 
   const begin = useCallback(() => {
@@ -102,7 +117,14 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
       a.go(`/pipelines/${pipeline}`);
       a.openBuilder(pipeline, via, 3);
     } else if (id === 'connections') { a.closeOverlays(); a.openSearch(TOUR_QUERY); }
-    else if (id === 'help') {
+    else if (id === 'spend') {
+      a.closeOverlays(); a.setMembership('independent');
+      if (a.hasRequest()) setPhase('done'); else a.openSearch(TOUR_QUERY);
+    } else if (id === 'refund') {
+      a.closeOverlays(); a.setMembership('independent'); a.ensurePending(); a.openSearch(TOUR_QUERY);
+    } else if (id === 'sponsored') {
+      a.closeOverlays(); a.setMembership('institution'); a.openSearch(TOUR_QUERY);
+    } else if (id === 'help') {
       a.closeOverlays();
       const r = a.nextRequest();
       if (r) a.go(`/pipelines/${r.pipeline}`); else setPhase('done');
@@ -123,6 +145,9 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
     const id = STAGES[stageRef.current].id;
     if ((id === 'comfort' && event === 'rated')
       || (id === 'connections' && event === 'routeRevealed')
+      || (id === 'spend' && event === 'requested')
+      || (id === 'sponsored' && event === 'requested')
+      || (id === 'refund' && event === 'refunded')
       || (id === 'help' && event === 'helpSent')
       || (id === 'karma' && event === 'karmaOpened')) finishTask(stageRef.current);
   }, [active, finishTask]);
