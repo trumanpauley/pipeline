@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
+import { KarmaMark } from '../../components/KarmaMark';
 import { ComfortSheet } from '../../components/ComfortSheet';
 import { IntroStatusCard, MembershipSwitch, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
@@ -101,7 +102,7 @@ export function SearchOverlay({
               <>
                 <div className="route-who">
                   <Avatar person={sel} size={38} />
-                  <span><strong>{sel.name}</strong><span className="fine">{subtitle(sel)}</span></span>
+                  <span><span className="namerow"><strong>{sel.name}</strong><KarmaMark person={sel.id} /></span><span className="fine">{subtitle(sel)}</span></span>
                 </div>
                 {route && selected === target && (found
                   ? (
@@ -199,7 +200,7 @@ export function SearchOverlay({
               {people.map((p) => (
                 <button key={p.id} className={`result ${p.id === target ? 'is-sel' : ''}`} onClick={() => pick(p.id)} aria-pressed={p.id === target}>
                   <Avatar person={p} size={40} />
-                  <span><strong>{p.name}</strong><span className="fine">{subtitle(p)}</span></span>
+                  <span><span className="namerow"><strong>{p.name}</strong><KarmaMark person={p.id} /></span><span className="fine">{subtitle(p)}</span></span>
                   <span className="fine result-meta">{p.bond > 0 ? 'Direct connection' : `${mutualCount(p.id)} mutual`}</span>
                 </button>
               ))}

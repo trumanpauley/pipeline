@@ -607,3 +607,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 520px) { .karma-head > .karma-orb { display: none; } .karma-pair .eyebrow { font-size: 11px; letter-spacing: 0.06em; } }
 .pk-top .grow { min-width: max-content; }
 .pk-top .eyebrow { white-space: nowrap; }
+
+/* ---------- Lifetime karma earned: a quiet credential ---------- */
+.namerow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.namerow strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.km { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 12px; font-weight: 560; line-height: 1; color: var(--accent); opacity: 0.85; font-variant-numeric: tabular-nums; letter-spacing: 0; border-radius: 999px; transition: color 0.4s, opacity 0.4s, text-shadow 0.4s; }
+.km svg { opacity: 0.9; }
+.km.is-rising { color: var(--accent-hi); opacity: 1; text-shadow: 0 0 10px rgba(142, 164, 245, 0.7); }
+.pk-num.is-rising { color: var(--accent-hi); transition: color 0.4s; }
+.pk-num { font-size: 22px; transition: color 0.8s; }
+.pk-orb { width: 30px; height: 30px; }

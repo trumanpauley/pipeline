@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Avatar, AvatarStack, Glyph, Icon } from '../../components/bits';
+import { KarmaMark } from '../../components/KarmaMark';
 import { InfoTip, PageTip } from '../../components/Hint';
 import { KARMA_VALUES, rankOf, REQUESTS_BY_POST, type HelpRequest } from '../../data/karma';
 import { contextLine, openTo } from '../../data/context';
@@ -152,7 +153,7 @@ export function PipelinePage({ id, onPerson, onHelp, onKarma, onBuild }: {
                   <button className="person" onClick={() => onPerson(p.id)}>
                     <Avatar person={p} size={46} />
                     <span className="person-main">
-                      <strong>{p.name}</strong>
+                      <span className="namerow"><strong>{p.name}</strong><KarmaMark person={p.id} /></span>
                       <span className="fine">{subtitle(p)}</span>
                       <span className="fine">{[p.gradYear ? `Class of ${p.gradYear}` : null, contextLine(p.id) || null].filter(Boolean).join(' · ')}</span>
                     </span>
