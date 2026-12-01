@@ -571,6 +571,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .search-results > .m-switch { margin-bottom: 14px; }
 .reassure { max-width: 30ch; align-self: center; }
 
+/* Visually hidden but still focusable and read by screen readers (the dial's keyboard control). */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; pointer-events: none; }
+
 /* ---------- Balance vs lifetime ---------- */
 .karma-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-width: 0; }
 .karma-pair .eyebrow { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
