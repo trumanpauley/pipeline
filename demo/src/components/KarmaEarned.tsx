@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { KARMA_VALUES } from '../data/karma';
+import { fundingLabel } from '../data/ledger';
 import { PEOPLE_BY_ID } from '../data/people';
 import { PIPELINES_BY_ID } from '../data/pipelines';
 import { BASE_PIPELINE_KARMA } from '../data/karma';
@@ -18,6 +19,7 @@ export function KarmaEarned({ result, onClose, onStandings }: { result: EarnResu
   const pipe = PIPELINES_BY_ID[r.request.pipeline];
   const plus = useCountUp(0, r.points, 700, 950);
   const mine = useCountUp(r.personalBefore, r.personalAfter, 900, 1500);
+  const life = useCountUp(r.lifetimeBefore, r.lifetimeAfter, 900, 1600);
   const comm = useCountUp(r.pipelineBefore, r.pipelineAfter, 900, 1650);
   const up = r.rankAfter < r.rankBefore;
   const total = Object.keys(BASE_PIPELINE_KARMA).length;
@@ -38,8 +40,12 @@ export function KarmaEarned({ result, onClose, onStandings }: { result: EarnResu
 
         <dl className="earned-rows">
           <div className="e-row">
-            <dt>Your karma</dt>
+            <dt>Karma balance</dt>
             <dd><b>{fmt(mine)}</b><span className="e-gain">+{r.points}</span></dd>
+          </div>
+          <div className="e-row">
+            <dt>Lifetime earned</dt>
+            <dd><b>{fmt(life)}</b><span className="e-gain">+{r.points}</span></dd>
           </div>
           <div className="e-row">
             <dt>{pipe.name}</dt>
@@ -53,6 +59,7 @@ export function KarmaEarned({ result, onClose, onStandings }: { result: EarnResu
         </p>
         <p className="fine earned-why">
           {KARMA_VALUES[r.request.kind].label}: karma comes from help {firstName(PEOPLE_BY_ID[r.request.asker].name)} confirmed, not from posting or popularity.
+          {' '}Paid from {fundingLabel(r.funding, r.request.asker)}.
         </p>
         <div className="row earned-actions">
           <button className="btn btn-secondary" onClick={onStandings}>See standings</button>

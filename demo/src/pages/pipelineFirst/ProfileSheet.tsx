@@ -4,7 +4,8 @@ import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
 import { IntroStatusCard, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
-import { introPrice } from '../../data/economy';
+import { PublicKarma } from '../../components/PublicKarma';
+import { ECONOMY, introPrice } from '../../data/economy';
 import { describeEntry } from '../../data/comfort';
 import { openTo, overlappingAffiliations, sharedInterests } from '../../data/context';
 import { JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
@@ -12,21 +13,11 @@ import { PIPELINES_BY_ID } from '../../data/pipelines';
 import { mutualCount, routesTo, sharedPipelines, tie } from '../../data/graph';
 import { useStore } from '../../lib/store';
 
-const first = (name: string) => name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ')[0];
-
-function draftFor(targetId: string, via: string | null): string {
-  const t = PEOPLE_BY_ID[targetId];
-  if (via) {
-    return `Hi ${first(PEOPLE_BY_ID[via].name)}, I would love to meet ${first(t.name)}. Would you be open to introducing us? I am interested in ${t.interests[0]?.toLowerCase()}. Thank you!`;
-  }
-  const shared = t.pipelines.find((x) => JOHN.pipelines.includes(x));
-  return `Hi ${first(t.name)}, we are both part of ${shared ? PIPELINES_BY_ID[shared].name : 'Pipeline'}. I would appreciate 15 minutes to hear how you got into ${t.org}. Thank you!`;
-}
-
 export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via?: string | null; onClose: () => void }) {
   const p = PEOPLE_BY_ID[id];
   const { intros, sendIntro, comfort, requests } = useStore();
   const [introVia, setIntroVia] = useState<string[] | null>(null);
+  const [msgOpen, setMsgOpen] = useState(false);
   const [rating, setRating] = useState(false);
   // People who can introduce you, in the order Pipeline would recommend them.
   const paths = routesTo(id, comfort).filter((r) => r.path.length === 3).map((r) => ({ via: r.path[1] }));
@@ -39,14 +30,20 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
 
   const price = introPrice([JOHN_ID, via ?? '', id]);
   const afford = useCanAfford(price);
-  const latest = requests.find((r) => r.target === id);
+  const latest = requests.find((r) => r.kind === 'intro' && r.target === id);
+  const convo = requests.find((r) => r.kind === 'message' && r.target === id);
+  const convoOpen = !!convo && (convo.status === 'pending' || convo.status === 'completed');
+  const msgPrice = ECONOMY.prices.newConversation;
+  const msgAfford = useCanAfford(msgPrice);
   const canRequest = !latest || latest.status === 'declined' || latest.status === 'expired';
 
   const compose = (v: string | null) => {
     // An introduction goes through the karma flow; a message to a direct connection is free.
     if (v) { setVia(v); setIntroVia([v]); return; }
     setVia(v);
-    setText(draftFor(id, v));
+    // A new conversation costs karma; once one is open, follow-ups are free.
+    if (!convoOpen) { setMsgOpen(true); return; }
+    setText('');
     setComposing(true);
   };
 
@@ -76,6 +73,8 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
             : <span className="fine">Nothing listed</span>}
         </div>
       </div>
+
+      <PublicKarma person={id} />
 
       <div className="comfort-row">
         <span className="comfort-lock"><Icon name="lock" size={16} /></span>
@@ -115,6 +114,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
         <div className="chips">{p.interests.map((i) => <span key={i} className="chip ghost">{i}</span>)}</div>
       </section>
 
+      {convo && <IntroStatusCard id={convo.id} />}
       {latest && <IntroStatusCard id={latest.id} />}
       {sent ? (
         <div className="sent">
@@ -153,7 +153,9 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
           <div className="row">
             {direct > 0 ? (
               <>
-                <button className="btn btn-primary" onClick={() => compose(null)}>Send message</button>
+                <button className="btn btn-primary" onClick={() => compose(null)} disabled={!convoOpen && !msgAfford}>
+                  Send message {convoOpen ? <><span className="cta-dot">·</span> <span className="price inline">Free</span></> : <><span className="cta-dot">·</span> <Price price={msgPrice} inline /></>}
+                </button>
                 {via && <button className="btn btn-secondary" onClick={() => compose(via)} disabled={!afford}>Ask for intro <Price price={price} inline /></button>}
               </>
             ) : (
@@ -164,6 +166,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
         </>
       )}
     </Sheet>
+    {msgOpen && <IntroSheet target={id} via={[id]} mode="message" onClose={() => setMsgOpen(false)} />}
     {introVia && <IntroSheet target={id} via={introVia} onClose={() => setIntroVia(null)} />}
     {rating && <ComfortSheet id={id} onClose={() => setRating(false)} />}
     </>

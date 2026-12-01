@@ -3,7 +3,7 @@ import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { ComfortSheet } from '../../components/ComfortSheet';
 import { IntroStatusCard, MembershipSwitch, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
-import { introPrice } from '../../data/economy';
+import { ECONOMY, introPrice } from '../../data/economy';
 import { InfoTip } from '../../components/Hint';
 import { NetworkGraph, pipeLabel, routePipelineIds } from '../../components/NetworkGraph';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID, subtitle } from '../../data/people';
@@ -26,7 +26,7 @@ export function SearchOverlay({
   const tour = useTour();
   const [why, setWhy] = useState(false);
   const [rating, setRating] = useState<string | null>(null);
-  const [introFor, setIntroFor] = useState<string[] | null>(null);
+  const [introFor, setIntroFor] = useState<{ via: string[]; mode: 'intro' | 'message' } | null>(null);
   const [foundKey, setFoundKey] = useState<string | null>(null);
   const term = q.trim().toLowerCase();
 
@@ -74,8 +74,12 @@ export function SearchOverlay({
   const chain = route && route.path.length > 2 ? route.path.slice(1, -1) : [];
   const price = route ? introPrice(route.path) : 0;
   const afford = useCanAfford(price);
-  const latest = target ? requests.find((r) => r.target === target) : undefined;
-  const canRequest = chain.length > 0 && (!latest || latest.status === 'declined' || latest.status === 'expired');
+  const msgPrice = ECONOMY.prices.newConversation;
+  const msgAfford = useCanAfford(msgPrice);
+  const latest = target ? requests.find((r) => r.target === target && r.kind === (chain.length ? 'intro' : 'message')) : undefined;
+  const reopen = !latest || latest.status === 'declined' || latest.status === 'expired';
+  const canRequest = chain.length > 0 && reopen;
+  const canMessage = chain.length === 0 && reopen;
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Search">
@@ -134,16 +138,19 @@ export function SearchOverlay({
                     {latest && <IntroStatusCard id={latest.id} compact />}
                     {canRequest && (
                       <>
-                        <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor(chain)}>
+                        <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor({ via: chain, mode: 'intro' })}>
                           Request introduction <span className="cta-dot">·</span> <Price price={price} inline />
                         </button>
                         <Reassure price={price} />
                       </>
                     )}
-                    {!chain.length && (
-                      <button className="btn btn-primary cta" onClick={() => onPerson(target!, null)}>
-                        Send message <span className="cta-dot">·</span> <span className="price inline">Free</span>
-                      </button>
+                    {canMessage && (
+                      <>
+                        <button className="btn btn-primary cta" disabled={!msgAfford} onClick={() => setIntroFor({ via: [target!], mode: 'message' })}>
+                          Send message <span className="cta-dot">·</span> <Price price={msgPrice} inline />
+                        </button>
+                        <Reassure price={msgPrice} kind="message" />
+                      </>
                     )}
                   </div>
                 )}
@@ -167,7 +174,7 @@ export function SearchOverlay({
         </div>
 
         <div className="search-results">
-          {found && chain.length > 0 && <MembershipSwitch />}
+          {found && <MembershipSwitch />}
           {!term && (
             <div className="stack-s">
               <p className="eyebrow">Try</p>
@@ -212,7 +219,7 @@ export function SearchOverlay({
           {term && !people.length && !pipes.length && !opps.length && <p className="muted">No matches in this fictional network.</p>}
         </div>
       </div>
-      {introFor && target && <IntroSheet target={target} via={introFor} onClose={() => setIntroFor(null)} />}
+      {introFor && target && <IntroSheet target={target} via={introFor.via} mode={introFor.mode} onClose={() => setIntroFor(null)} />}
       {rating && <ComfortSheet id={rating} onClose={() => { setRating(null); setSelected(target); }} />}
     </div>
   );
