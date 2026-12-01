@@ -11,7 +11,7 @@ export const GUIDE = {
   notices: { title: 'Notifications', body: 'Replies, introductions, and karma confirmations land here.' },
   discover: { title: 'Discover', body: 'Pipelines connected to people you already know. Joining one opens its members up to your search.' },
   balance: { title: 'Karma balance', body: 'Karma balance is what you have available to spend. It is private to you and says nothing about how generous you are.' },
-  lifetime: { title: 'Lifetime karma earned', body: 'Lifetime karma earned reflects your contributions to the Pipeline community. It never goes down when you spend karma, and it is public on your profile.' },
+  lifetime: { title: 'Lifetime karma earned', body: 'The karma earned by helping others in Pipeline. It is not a spendable balance, it never goes down when karma is spent, and it is public on profiles.' },
   funding: { title: 'Covered by your university', body: 'Your university buys karma to sponsor your networking. It pays the people who help you, so your own balance stays put, and what you earn by helping is yours to keep.' },
   karma: { title: 'About karma', body: 'Karma rewards help that someone confirms was useful. It is not about followers, likes, or how often you post.' },
 } as const;

@@ -1,3 +1,4 @@
+import { KarmaMark } from './KarmaMark';
 import { useState } from 'react';
 import { BrandArc } from './BrandArc';
 import { Avatar, Icon } from './bits';
@@ -61,6 +62,7 @@ export function NetworkBuilder({ pipelineId, startWith, batch = 5, onClose }: {
                 <Avatar person={person} size={76} />
                 <h2 className="title">{person.name}</h2>
                 <p className="muted">{subtitle(person)}</p>
+                <KarmaMark person={person.id} />
                 <p className="fine">{[person.gradYear ? `Class of ${person.gradYear}` : null, contextLine(person.id) || null].filter(Boolean).join(' · ')}</p>
               </div>
               <ComfortRater person={person}
