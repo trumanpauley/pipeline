@@ -1,25 +1,27 @@
 import { useMemo, useState } from 'react';
-import { Avatar, AvatarStack, Dots, Glyph, Icon } from '../../components/bits';
+import { Avatar, AvatarStack, Glyph, Icon } from '../../components/bits';
 import { InfoTip, PageTip } from '../../components/Hint';
 import { KARMA_VALUES, rankOf, REQUESTS_BY_POST, type HelpRequest } from '../../data/karma';
-import { HELP_LABEL, JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
+import { contextLine, openTo } from '../../data/context';
+import { routesTo } from '../../data/graph';
+import { JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { OPPORTUNITIES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
 import { Link } from '../../lib/router';
 import { useStore } from '../../lib/store';
 import { cardBg } from './Home';
 
 type Tab = 'updates' | 'members' | 'opportunities';
-type Sort = 'closest' | 'recent' | 'help';
+type Sort = 'recommended' | 'recent' | 'open';
 
-export function PipelinePage({ id, onPerson, onHelp, onKarma }: {
-  id: string; onPerson: (id: string) => void; onHelp: (r: HelpRequest) => void; onKarma: () => void;
+export function PipelinePage({ id, onPerson, onHelp, onKarma, onBuild }: {
+  id: string; onPerson: (id: string) => void; onHelp: (r: HelpRequest) => void; onKarma: () => void; onBuild: (pipelineId: string) => void;
 }) {
   const pipe = PIPELINES_BY_ID[id];
-  const { posts, addAsk, helped, toggleHelp, joined, pipelineKarma, earned } = useStore();
+  const { posts, addAsk, helped, toggleHelp, joined, pipelineKarma, earned, comfort } = useStore();
   const [tab, setTab] = useState<Tab>('updates');
   const [draft, setDraft] = useState('');
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<Sort>('closest');
+  const [sort, setSort] = useState<Sort>('recommended');
 
   const members = useMemo(() => membersOf(id), [id]);
   const feed = posts.filter((p) => p.pipeline === id);
@@ -29,12 +31,13 @@ export function PipelinePage({ id, onPerson, onHelp, onKarma }: {
     const term = q.trim().toLowerCase();
     const list = members.filter((p) => p.id !== JOHN_ID && (!term ||
       [p.name, p.title, p.org, ...p.interests, ...p.experience.map((e) => e.org)].join(' ').toLowerCase().includes(term)));
-    const helpRank = { high: 0, medium: 1, low: 2 } as const;
+    // "Recommended" is how reachable someone is for you: confirmed paths, shared Pipelines, and your private comfort answers.
+    const reach = new Map(list.map((p) => [p.id, routesTo(p.id, comfort)[0]?.score ?? 0]));
     return list.sort((a, b) =>
-      sort === 'closest' ? b.bond - a.bond
+      sort === 'recommended' ? (reach.get(b.id) ?? 0) - (reach.get(a.id) ?? 0)
         : sort === 'recent' ? (b.gradYear ?? 0) - (a.gradYear ?? 0)
-          : helpRank[a.help] - helpRank[b.help] || b.bond - a.bond);
-  }, [members, q, sort]);
+          : openTo(b).length - openTo(a).length || (reach.get(b.id) ?? 0) - (reach.get(a.id) ?? 0));
+  }, [members, q, sort, comfort]);
 
   if (!pipe || !joined.includes(id)) {
     return (
@@ -131,9 +134,14 @@ export function PipelinePage({ id, onPerson, onHelp, onKarma }: {
         {tab === 'members' && (
           <>
             <div className="filters">
+              <button className="build-btn" onClick={() => onBuild(id)} data-tour="build-btn">
+                <span className="build-ico"><Icon name="network" size={18} /></span>
+                <span className="grow"><strong>Build your network</strong><span className="fine">Privately rate who you would reach out to</span></span>
+                <Icon name="lock" size={14} />
+              </button>
               <input className="input" placeholder="Search by name, company, interest" value={q} onChange={(e) => setQ(e.target.value)} />
               <div className="seg" role="group" aria-label="Sort">
-                {([['closest', 'Closest'], ['help', 'Helpful'], ['recent', 'Newest']] as [Sort, string][]).map(([k, l]) => (
+                {([['recommended', 'Recommended'], ['open', 'Open to help'], ['recent', 'Newest']] as [Sort, string][]).map(([k, l]) => (
                   <button key={k} className={sort === k ? 'is-on' : ''} onClick={() => setSort(k)}>{l}</button>
                 ))}
               </div>
@@ -146,9 +154,8 @@ export function PipelinePage({ id, onPerson, onHelp, onKarma }: {
                     <span className="person-main">
                       <strong>{p.name}</strong>
                       <span className="fine">{subtitle(p)}</span>
-                      <span className="fine">{p.gradYear ? `Class of ${p.gradYear} · ` : ''}{HELP_LABEL[p.help]}</span>
+                      <span className="fine">{[p.gradYear ? `Class of ${p.gradYear}` : null, contextLine(p.id) || null].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <Dots n={p.bond} />
                   </button>
                 </li>
               ))}

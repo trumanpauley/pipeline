@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { Avatar, Dots, Icon, Sheet } from '../../components/bits';
+import { Avatar, Icon, Sheet } from '../../components/bits';
+import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
-import { BOND_LABEL, HELP_LABEL, JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
+import { describeEntry } from '../../data/comfort';
+import { openTo, overlappingAffiliations, sharedInterests } from '../../data/context';
+import { JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { PIPELINES_BY_ID } from '../../data/pipelines';
-import { introPaths, tie } from '../../data/graph';
+import { mutualCount, routesTo, sharedPipelines, tie } from '../../data/graph';
 import { useStore } from '../../lib/store';
 
 const first = (name: string) => name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ')[0];
@@ -19,8 +22,10 @@ function draftFor(targetId: string, via: string | null): string {
 
 export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via?: string | null; onClose: () => void }) {
   const p = PEOPLE_BY_ID[id];
-  const { intros, sendIntro } = useStore();
-  const paths = introPaths(id);
+  const { intros, sendIntro, comfort } = useStore();
+  const [rating, setRating] = useState(false);
+  // People who can introduce you, in the order Pipeline would recommend them.
+  const paths = routesTo(id, comfort).filter((r) => r.path.length === 3).map((r) => ({ via: r.path[1] }));
   const direct = tie(JOHN_ID, id);
   const [via, setVia] = useState<string | null>(initialVia ?? (direct === 0 ? paths[0]?.via ?? null : null));
   const [composing, setComposing] = useState(false);
@@ -35,6 +40,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
   };
 
   return (
+    <>
     <Sheet onClose={onClose}>
       <div className="profile-head">
         <Avatar person={p} size={72} />
@@ -47,8 +53,26 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
       <p className="fine fictional">Fictional profile for demonstration</p>
 
       <div className="profile-stats">
-        <div><span className="eyebrow">Connection</span><Dots n={direct} /><span className="fine">{BOND_LABEL[direct]}</span></div>
-        <div><span className="eyebrow">Willingness to help</span><span className={`help help-${p.help}`}>{HELP_LABEL[p.help]}</span></div>
+        <div>
+          <span className="eyebrow">Connection</span>
+          <strong>{direct > 0 ? 'Direct connection' : 'Not directly connected'}</strong>
+          <span className="fine">{mutualCount(id) ? `${mutualCount(id)} mutual connection${mutualCount(id) > 1 ? 's' : ''}` : 'No mutual connections'}</span>
+        </div>
+        <div>
+          <span className="eyebrow">Open to</span>
+          {openTo(p).length
+            ? <span className="chips">{openTo(p).map((o) => <span key={o} className="chip ghost">{o}</span>)}</span>
+            : <span className="fine">Nothing listed</span>}
+        </div>
+      </div>
+
+      <div className="comfort-row">
+        <span className="comfort-lock"><Icon name="lock" size={16} /></span>
+        <div className="grow">
+          <strong>Your comfort reaching out</strong>
+          <span className="fine">{describeEntry(comfort[id])} · only you can see this</span>
+        </div>
+        <button className="chip" onClick={() => setRating(true)}>{comfort[id]?.kind === 'rated' ? 'Update' : 'Rate'}</button>
       </div>
 
       <section className="stack-s">
@@ -58,6 +82,12 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
             ? shared.map((s) => <span key={s} className="chip">{PIPELINES_BY_ID[s].name}</span>)
             : <span className="fine">None yet</span>}
         </div>
+        {(overlappingAffiliations(id).length > 0 || sharedInterests(id).length > 0) && (
+          <p className="fine">
+            {overlappingAffiliations(id).length > 0 && <>Both part of {overlappingAffiliations(id).join(', ')}. </>}
+            {sharedInterests(id).length > 0 && <>Shared interests: {sharedInterests(id).join(', ')}.</>}
+          </p>
+        )}
       </section>
 
       <section className="stack-s">
@@ -101,7 +131,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
                     <button key={x.via} className={`path ${via === x.via ? 'is-on' : ''}`} onClick={() => setVia(x.via)}>
                       <Avatar person={m} size={32} />
                       <span><strong>{m.name}</strong><span className="fine">{subtitle(m)}</span></span>
-                      <Dots n={Math.min(x.firstHop, x.secondHop)} />
+                      <span className="fine path-shared">{sharedPipelines(JOHN_ID, x.via).slice(0, 2).map((s) => PIPELINES_BY_ID[s].name).join(' · ')}</span>
                     </button>
                   );
                 })}
@@ -121,5 +151,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
         </>
       )}
     </Sheet>
+    {rating && <ComfortSheet id={id} onClose={() => setRating(false)} />}
+    </>
   );
 }

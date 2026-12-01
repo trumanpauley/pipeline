@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../lib/router';
 import { useStore } from '../lib/store';
-import { STAGES, useTour } from '../lib/tour';
+import { PEOPLE_BY_ID } from '../data/people';
+import { STAGES, tourVia, useTour } from '../lib/tour';
 import { BrandArc } from './BrandArc';
 import { Icon } from './bits';
 
@@ -9,7 +10,7 @@ function Segments({ stage, animate }: { stage: number; animate?: boolean }) {
   return (
     <div className="segs" role="progressbar" aria-label="Tour progress" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={stage + 1}>
       {STAGES.map((s, i) => (
-        <i key={s.id} className={`seg ${i < stage ? 'is-done' : i === stage ? `is-on ${animate ? 'fill' : ''}` : ''}`} />
+        <i key={s.id} className={`tseg ${i < stage ? 'is-done' : i === stage ? `is-on ${animate ? 'fill' : ''}` : ''}`} />
       ))}
     </div>
   );
@@ -74,7 +75,7 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
         <div className="tour-intro-in" key="finale">
           <BrandArc className="finale-arc" />
           <h2 className="display small">That is Pipeline.</h2>
-          <p className="lede">Your communities, a path to anyone, and a reason to help.</p>
+          <p className="lede">Other networks show you who you know. Pipeline helps you understand who you can actually reach.</p>
         </div>
         <Segments stage={STAGES.length} />
         <div className="tour-actions">
@@ -113,7 +114,7 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
         <span className="coach-ico"><Icon name={done ? 'check' : s.icon} size={20} /></span>
         <div className="grow coach-text">
           <strong>{s.title}</strong>
-          <span>{done ? s.done : s.task}</span>
+          <span>{done ? s.done : s.task.replace('{name}', PEOPLE_BY_ID[tourVia()].name.split(' ')[0])}</span>
         </div>
         {done
           ? <button className="btn btn-primary compact" onClick={tour.next}>{tour.stage === STAGES.length - 1 ? 'Finish' : 'Next'}&nbsp;<Icon name="arrow" size={16} /></button>
