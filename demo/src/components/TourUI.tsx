@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react';
+import { navigate } from '../lib/router';
+import { useStore } from '../lib/store';
+import { STAGES, useTour } from '../lib/tour';
+import { BrandArc } from './BrandArc';
+import { Icon } from './bits';
+
+function Segments({ stage, animate }: { stage: number; animate?: boolean }) {
+  return (
+    <div className="segs" role="progressbar" aria-label="Tour progress" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={stage + 1}>
+      {STAGES.map((s, i) => (
+        <i key={s.id} className={`seg ${i < stage ? 'is-done' : i === stage ? `is-on ${animate ? 'fill' : ''}` : ''}`} />
+      ))}
+    </div>
+  );
+}
+
+/** The optional guided pitch: intro screens, a coach bar while you use the real app, and a finish. */
+export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
+  const tour = useTour();
+  const s = STAGES[tour.stage];
+
+  // Point at the control to use, with a soft pulse. Removed as soon as the step ends.
+  useEffect(() => {
+    if (!tour.active || tour.phase !== 'task') return;
+    const selector = () => s.id === 'pipelines' ? '[data-tour="pipeline-card"]'
+      : s.id === 'help' ? (nextPostId() ? `[data-tour="help-${nextPostId()}"]` : null) : null;
+    let scrolled: Element | null = null;
+    const apply = () => {
+      const sel = selector();
+      document.querySelectorAll('.tour-spot').forEach((e) => { if (!sel || !e.matches(sel)) e.classList.remove('tour-spot'); });
+      const el = sel ? document.querySelector(sel) : null;
+      if (el) {
+        el.classList.add('tour-spot');
+        if (scrolled !== el) { scrolled = el; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      }
+    };
+    apply();
+    const id = window.setInterval(apply, 400);
+    return () => { window.clearInterval(id); document.querySelectorAll('.tour-spot').forEach((e) => e.classList.remove('tour-spot')); };
+  }, [tour.active, tour.phase, s.id, nextPostId]);
+
+  // Lets sheets and overlays leave room for the coach bar.
+  const coaching = tour.active && (tour.phase === 'task' || tour.phase === 'done');
+  useEffect(() => {
+    document.body.classList.toggle('tour-coach', coaching);
+    return () => document.body.classList.remove('tour-coach');
+  }, [coaching]);
+
+  useEffect(() => {
+    if (!tour.active) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && tour.phase !== 'task') tour.skip(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [tour]);
+
+  if (!tour.active) {
+    return tour.welcome ? (
+      <div className="welcome fade-up" role="dialog" aria-label="Guided tour">
+        <span className="welcome-ico"><Icon name="compass" size={20} /></span>
+        <div className="grow">
+          <strong>New to Pipeline?</strong>
+          <span className="fine">Take a one-minute guided tour of the app.</span>
+        </div>
+        <button className="btn btn-primary compact" onClick={() => tour.start(0)}>Start tour</button>
+        <button className="icon-btn" onClick={tour.dismissWelcome} aria-label="Dismiss"><Icon name="x" size={18} /></button>
+      </div>
+    ) : null;
+  }
+
+  if (tour.phase === 'finale') {
+    return (
+      <div className="tour-intro tour-finale" role="dialog" aria-modal="true" aria-label="Tour complete">
+        <div className="tour-intro-in" key="finale">
+          <BrandArc className="finale-arc" />
+          <h2 className="display small">That is Pipeline.</h2>
+          <p className="lede">Your communities, a path to anyone, and a reason to help.</p>
+        </div>
+        <Segments stage={STAGES.length} />
+        <div className="tour-actions">
+          <button className="btn btn-ghost" onClick={tour.back}>Back</button>
+          <button className="btn btn-secondary" onClick={() => tour.start(0)}>Restart tour</button>
+          <button className="btn btn-primary" onClick={tour.skip}>Keep exploring</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (tour.phase === 'intro') {
+    return (
+      <div className="tour-intro" role="dialog" aria-modal="true" aria-label={`Tour step ${tour.stage + 1}: ${s.title}`}>
+        <div className="tour-intro-in" key={s.id}>
+          <span className="tour-icon"><Icon name={s.icon} size={56} stroke={1.4} /></span>
+          <p className="eyebrow">Step {tour.stage + 1} of {STAGES.length}</p>
+          <h2 className="display small">{s.title}</h2>
+          <p className="lede">{s.blurb}</p>
+        </div>
+        <Segments stage={tour.stage} animate />
+        <div className="tour-actions">
+          {tour.stage > 0 ? <button className="btn btn-ghost" onClick={tour.back}>Back</button> : <button className="btn btn-ghost" onClick={tour.skip}>Skip tour</button>}
+          <button className="btn btn-primary" autoFocus onClick={tour.begin}>{s.cta}&nbsp;<Icon name="arrow" size={18} /></button>
+        </div>
+        {tour.stage > 0 && <button className="link tour-skip" onClick={tour.skip}>Skip tour</button>}
+      </div>
+    );
+  }
+
+  const done = tour.phase === 'done';
+  return (
+    <div className={`coach ${done ? 'is-done' : ''}`} role="status" aria-live="polite">
+      <Segments stage={tour.stage} />
+      <div className="coach-row">
+        <span className="coach-ico"><Icon name={done ? 'check' : s.icon} size={20} /></span>
+        <div className="grow coach-text">
+          <strong>{s.title}</strong>
+          <span>{done ? s.done : s.task}</span>
+        </div>
+        {done
+          ? <button className="btn btn-primary compact" onClick={tour.next}>{tour.stage === STAGES.length - 1 ? 'Finish' : 'Next'}&nbsp;<Icon name="arrow" size={16} /></button>
+          : <button className="link" onClick={tour.next}>Skip step</button>}
+        <button className="icon-btn" onClick={tour.skip} aria-label="End tour"><Icon name="x" size={18} /></button>
+      </div>
+    </div>
+  );
+}
+
+/** Small floating control: restart the tour, switch hints off, or reset the demo for the next audience. */
+export function DemoMenu() {
+  const tour = useTour();
+  const { hintsOn, setHintsOn, reset } = useStore();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+
+  if (tour.active && (tour.phase === 'intro' || tour.phase === 'finale')) return null;
+  return (
+    <div className="demo-menu" ref={box}>
+      {open && (
+        <div className="demo-pop" role="menu">
+          <button role="menuitem" onClick={() => { setOpen(false); tour.start(0); }}>
+            <Icon name="play" size={16} /> {tour.active ? 'Restart guided tour' : 'Start guided tour'}
+          </button>
+          <button role="menuitem" onClick={() => setHintsOn(!hintsOn)}>
+            <Icon name={hintsOn ? 'eyeoff' : 'eye'} size={16} /> {hintsOn ? 'Hide hints' : 'Show hints'}
+          </button>
+          <button role="menuitem" onClick={() => { setOpen(false); reset(); navigate('/', true); }}>
+            <Icon name="reset" size={16} /> Reset demo
+          </button>
+          <p className="fine">Everything here is fictional and lives only in this tab.</p>
+        </div>
+      )}
+      <button className="demo-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu">
+        <Icon name="compass" size={16} /> Demo
+      </button>
+    </div>
+  );
+}

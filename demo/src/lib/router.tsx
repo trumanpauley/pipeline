@@ -23,17 +23,20 @@ export function Link({
   className,
   children,
   label,
+  dataTour,
 }: {
   to: string;
   className?: string;
   children: React.ReactNode;
   label?: string;
+  dataTour?: string;
 }) {
   return (
     <a
       href={to}
       className={className}
       aria-label={label}
+      data-tour={dataTour}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();

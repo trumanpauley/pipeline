@@ -1,4 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
+import {
+  ArrowRight, ArrowUp, Bell, Briefcase, Check, ChevronLeft, Compass, Eye, EyeOff, Handshake, Info, LayoutGrid,
+  Lightbulb, MapPin, MessageCircleQuestion, Network, Play, Plus, RotateCcw, Route, Search, Send, Sparkles, Trophy,
+  Users, X, Zap,
+} from 'lucide-react';
 import { initials } from '../data/people';
 import type { Person, PipelineKind } from '../data/types';
 
@@ -42,7 +47,8 @@ export function Sheet({ children, onClose, wide }: { children: ReactNode; onClos
     window.addEventListener('keydown', key);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
+    document.body.classList.add('has-sheet');
+    return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; document.body.classList.remove('has-sheet'); };
   }, [onClose]);
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -54,27 +60,17 @@ export function Sheet({ children, onClose, wide }: { children: ReactNode; onClos
   );
 }
 
-type IconName = 'x' | 'search' | 'bell' | 'plus' | 'back' | 'grid' | 'check' | 'send' | 'spark' | 'users' | 'pin';
-const ICONS: Record<IconName, string> = {
-  x: 'M6 6l12 12M18 6 6 18',
-  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
-  bell: 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20a2 2 0 0 0 4 0',
-  plus: 'M12 5v14M5 12h14',
-  back: 'M15 5l-7 7 7 7',
-  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  send: 'M4 12 20 4l-4 16-4-7-8-1Z',
-  spark: 'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
-  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3.5 6',
-  pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21ZM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
-};
-export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={ICONS[name]} />
-    </svg>
-  );
+const ICONS = {
+  x: X, search: Search, bell: Bell, plus: Plus, back: ChevronLeft, grid: LayoutGrid, check: Check, send: Send,
+  spark: Sparkles, users: Users, pin: MapPin, info: Info, zap: Zap, handshake: Handshake, network: Network,
+  compass: Compass, reset: RotateCcw, arrow: ArrowRight, bulb: Lightbulb, question: MessageCircleQuestion,
+  briefcase: Briefcase, up: ArrowUp, play: Play, eye: Eye, eyeoff: EyeOff, route: Route, trophy: Trophy,
+} as const;
+export type IconName = keyof typeof ICONS;
+/** Lucide icons, drawn at one consistent weight across the app. */
+export function Icon({ name, size = 20, stroke = 1.7 }: { name: IconName; size?: number; stroke?: number }) {
+  const C = ICONS[name];
+  return <C size={size} strokeWidth={stroke} aria-hidden="true" />;
 }
 
 /** Large line glyph per kind of Pipeline. Decorative. */
