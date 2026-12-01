@@ -1,17 +1,19 @@
 import { useEffect } from 'react';
 import { BASE_PIPELINE_KARMA, KARMA_VALUES, rankOf } from '../data/karma';
+import { PEOPLE_BY_ID } from '../data/people';
 import { PIPELINES_BY_ID } from '../data/pipelines';
 import { useStore } from '../lib/store';
 import { useTour } from '../lib/tour';
 import { Glyph, Icon, Sheet } from './bits';
 import { InfoTip } from './Hint';
 import { IntroStatusCard } from './IntroEconomy';
+import { PublicKarma } from './PublicKarma';
 import { ECONOMY } from '../data/economy';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function KarmaSheet({ onClose }: { onClose: () => void }) {
-  const { availableKarma, reservedKarma, pipelineKarma, joined, log, requests, ledger, membership } = useStore();
+  const { availableKarma, reservedKarma, lifetimeKarma, pipelineKarma, joined, log, received, requests, ledger, membership } = useStore();
   const tour = useTour();
   useEffect(() => { tour.emit('karmaOpened'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -23,14 +25,23 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
     <Sheet onClose={onClose} wide>
       <div className="karma-head">
         <span className="karma-orb"><Icon name="zap" size={22} /></span>
-        <div className="grow">
-          <p className="eyebrow">Your karma <InfoTip id="karma" /></p>
-          <p className="karma-big">{fmt(availableKarma)}</p>
-          {reservedKarma > 0 && <p className="fine karma-held"><Icon name="clock" size={13} /> {reservedKarma} more is reserved for pending introductions</p>}
+        <div className="karma-pair">
+          <div>
+            <p className="eyebrow">Karma balance <InfoTip id="balance" /></p>
+            <p className="karma-big">{fmt(availableKarma)}</p>
+            <p className="fine karma-held"><Icon name="lock" size={12} /> Private{reservedKarma > 0 ? ` · ${reservedKarma} reserved` : ''}</p>
+          </div>
+          <div>
+            <p className="eyebrow">Lifetime earned <InfoTip id="lifetime" /></p>
+            <p className="karma-big is-lifetime">{fmt(lifetimeKarma)}</p>
+            <p className="fine karma-held"><Icon name="users" size={12} /> Public</p>
+          </div>
         </div>
       </div>
-      <p className="muted karma-line">Earned by helping people in your Pipelines, and spent to activate your network. Every point you earn also counts for the Pipeline where you helped; spending never lowers it.</p>
-      <p className="muted karma-line">Searching your network is free. Asking for an introduction costs karma, held until it happens and refunded if it falls through.{membership === 'institution' ? ` Your ${ECONOMY.sponsor} membership covers introductions, so you keep your karma.` : ''}</p>
+      {membership === 'institution' && (
+        <p className="covered-line"><Icon name="school" size={15} /> Covered by {ECONOMY.sponsor} <InfoTip id="funding" /></p>
+      )}
+      <p className="muted karma-line">Searching your network is free. Asking for an introduction costs karma, refunded if it falls through. Your lifetime karma earned never goes down when you spend.</p>
 
       <details className="how" open>
         <summary>How karma works</summary>
@@ -41,7 +52,7 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
         </ul>
         <ul className="how-list">
           <li><span>Search your network</span><b>Free</b></li>
-          <li><span>Introduction (per person)</span><b>{ECONOMY.introPerIntermediary}</b></li>
+          <li><span>Introduction (per person)</span><b>{ECONOMY.prices.introPerIntermediary}</b></li>
         </ul>
         <p className="fine">Karma rewards help that someone confirms was useful. It does not count popularity, follower counts, or how often you post. These point values are illustrative for this demo.</p>
       </details>
@@ -95,7 +106,12 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
       )}
 
       <section className="stack-s">
-        <h3 className="eyebrow">Your contributions</h3>
+        <h3 className="eyebrow">How others see you</h3>
+        <PublicKarma person="john" />
+      </section>
+
+      <section className="stack-s">
+        <h3 className="eyebrow">Help you provided</h3>
         <ul className="contrib">
           {log.map((l) => (
             <li key={l.id} className={l.fresh ? 'is-fresh' : ''}>
@@ -104,6 +120,19 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="stack-s">
+        <h3 className="eyebrow">Help you received</h3>
+        <ul className="contrib">
+          {received.map((r) => (
+            <li key={r.id} className={r.fresh ? 'is-fresh' : ''}>
+              <span><strong>{r.note}</strong><span className="fine">{PEOPLE_BY_ID[r.helper].name} · {PIPELINES_BY_ID[r.pipeline].name}</span></span>
+              <Icon name="check" size={16} />
+            </li>
+          ))}
+        </ul>
+        <p className="fine">Private to you. It records who helped, however it was funded, and is never shown as a score.</p>
       </section>
     </Sheet>
   );

@@ -49,15 +49,39 @@ All fictional content is labelled: a persistent "Demo · fictional data" badge a
 
 ## Karma economy (simulated)
 
-Principle: **searching your network is free; activating it costs karma.** All of it is illustrative and in-memory.
+Principle: **searching your network is free; activating it costs karma.** Everything is illustrative, in-memory, and
+configurable in `src/data/economy.ts` (prices, the university allocation, messaging refund rule, default membership).
 
-- Search keeps the animated graph. When the route finishes drawing, a "Connection found!" moment appears with the option to
-  request an introduction, priced next to the button (`Request introduction · 25 karma`) with a refund promise below it.
-- Requesting reserves the karma and shows the request as pending. If the introduction is completed, the spend is finalized and
-  the intermediary earns karma (never just for accepting). If it is declined or expires, the reservation is refunded in full.
-  Each request resolves once (`store.resolveIntro`), so rewards and refunds cannot be duplicated.
-- John is covered by his university ("Covered by Harvard"): the price is crossed out, nothing is reserved, and intermediaries
-  still earn karma. The **Demo menu** (and a dashed "Demo" row under the search results) switches Harvard-sponsored / Independent.
-- Demo controls (dashed "Demo" rows on pending requests, and the Demo menu) simulate Completed, Declined, or Expires.
-- Balances, request statuses, the karma activity ledger, and notifications all update from the same store.
-- Prices live in `src/data/economy.ts` (`ECONOMY.introPerIntermediary`). Spending never lowers a Pipeline's karma standing.
+### One ledger, four numbers
+Karma is never stored as a number. `src/data/ledger.ts` holds a seeded history of completed-help transfers (every one with a
+funding source), and the live session appends to it. Everything shown is derived:
+
+| Number | Derived as | Visibility |
+| --- | --- | --- |
+| **Karma balance** | lifetime earned, minus help paid for from your own balance, minus pending holds | private |
+| **Lifetime karma earned** | transfers where you are the helper; never falls when you spend | public (profiles) |
+| **Contribution history** | help provided and received, with value tracked internally; never a net score | private view |
+| **Collective Pipeline karma** | completed contributions attributed to that Pipeline (each to exactly one) | public |
+| **Institutional reserve** | allocation, minus transfers it funded, minus pending holds | presenter only |
+
+Each reward names its funding source: the requester's own balance, or their institution's reserve. Institutional karma never
+enters anyone's personal wallet, and a larger allocation never changes a Pipeline's standing.
+
+### Lifecycle (`store.requestKarma` / `store.resolveIntro`)
+- **Pending:** the price is reserved from John's balance (independent) or the Harvard reserve (covered); the helper is notified.
+- **Completed:** reserved karma transfers to the helper (their balance and lifetime rise; help received is recorded for John;
+  the Pipeline total rises once).
+- **Declined / expired:** the reserve is released in full to its source; no one earns anything.
+- Each request resolves once, and a person can only have one live request of each kind, so nothing is charged, paid or
+  refunded twice.
+
+### Introductions and conversations
+Introductions cost 25 karma per introducer. Starting a *new* conversation costs 10; later messages are free. Unanswered
+conversations are refunded (set `messaging.refundIfUnanswered` to `false` to pay them out instead).
+
+### Demo controls
+- **Demo menu → Membership** (and the dashed row under search results) switches Harvard-sponsored (default) and Independent.
+  The same history leaves a different balance (85 vs 35) with identical lifetime earned and help received.
+- **Demo menu → How funding works** is the presenter view of the reserve, the four numbers, and the latest transfers.
+- Pending requests show dashed "Demo" buttons to simulate Completed, Declined, or Expires (or Replies / No reply).
+- The guided tour walks the whole sequence; it switches to Independent for the spend/refund steps, then back to sponsored.

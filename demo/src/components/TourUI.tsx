@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { PEOPLE_BY_ID } from '../data/people';
 import { STAGES, tourVia, useTour } from '../lib/tour';
 import { BrandArc } from './BrandArc';
+import { FundingInspector } from './FundingInspector';
 import { MembershipSwitch } from './IntroEconomy';
 import { Icon } from './bits';
 
@@ -26,6 +27,8 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
   useEffect(() => {
     if (!tour.active || tour.phase !== 'task') return;
     const selector = () => s.id === 'pipelines' ? '[data-tour="pipeline-card"]'
+      : s.id === 'spend' || s.id === 'sponsored' ? '[data-tour="intro-cta"]'
+      : s.id === 'refund' ? '[data-tour="demo-outcome"]'
       : s.id === 'help' ? (nextPostId() ? `[data-tour="help-${nextPostId()}"]` : null) : null;
     let scrolled: Element | null = null;
     const apply = () => {
@@ -62,7 +65,7 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
         <span className="welcome-ico"><Icon name="compass" size={20} /></span>
         <div className="grow">
           <strong>New to Pipeline?</strong>
-          <span className="fine">Take a one-minute guided tour of the app.</span>
+          <span className="fine">Take a short guided tour of the app.</span>
         </div>
         <button className="btn btn-primary compact" onClick={() => tour.start(0)}>Start tour</button>
         <button className="icon-btn" onClick={tour.dismissWelcome} aria-label="Dismiss"><Icon name="x" size={18} /></button>
@@ -76,7 +79,7 @@ export function TourLayer({ nextPostId }: { nextPostId: () => string | null }) {
         <div className="tour-intro-in" key="finale">
           <BrandArc className="finale-arc" />
           <h2 className="display small">That is Pipeline.</h2>
-          <p className="lede">Other networks show you who you know. Pipeline helps you understand who you can actually reach.</p>
+          <p className="lede">Other networks show you who you know. Pipeline helps you understand who you can actually reach. Discovery is free, karma activates your network, and universities can sponsor it.</p>
         </div>
         <Segments stage={STAGES.length} />
         <div className="tour-actions">
@@ -132,6 +135,7 @@ export function DemoMenu() {
   const { hintsOn, setHintsOn, reset, requests, resolveIntro } = useStore();
   const pending = requests.filter((r) => r.status === 'pending');
   const [open, setOpen] = useState(false);
+  const [inspect, setInspect] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,6 +150,7 @@ export function DemoMenu() {
   if (tour.active && (tour.phase === 'intro' || tour.phase === 'finale')) return null;
   return (
     <div className="demo-menu" ref={box}>
+      {inspect && <FundingInspector onClose={() => setInspect(false)} />}
       {open && (
         <div className="demo-pop" role="menu">
           <button role="menuitem" onClick={() => { setOpen(false); tour.start(0); }}>
@@ -168,6 +173,9 @@ export function DemoMenu() {
               ))}
             </div>
           )}
+          <button role="menuitem" onClick={() => { setOpen(false); setInspect(true); }}>
+            <Icon name="school" size={16} /> How funding works
+          </button>
           <button role="menuitem" onClick={() => setHintsOn(!hintsOn)}>
             <Icon name={hintsOn ? 'eyeoff' : 'eye'} size={16} /> {hintsOn ? 'Hide hints' : 'Show hints'}
           </button>
