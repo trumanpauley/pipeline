@@ -46,3 +46,18 @@ All fictional content is labelled: a persistent "Demo · fictional data" badge a
   change the recommended route; "Why this route?" explains it using public facts only (`data/explain.ts`).
 - Other people's comfort is a deterministic simulation (`data/comfort.ts`) and is never shown.
 - Ratings live in the in-memory store for the session and are cleared by "Reset demo".
+
+## Karma economy (simulated)
+
+Principle: **searching your network is free; activating it costs karma.** All of it is illustrative and in-memory.
+
+- Search keeps the animated graph. When the route finishes drawing, a "Connection found!" moment appears with the option to
+  request an introduction, priced next to the button (`Request introduction · 25 karma`) with a refund promise below it.
+- Requesting reserves the karma and shows the request as pending. If the introduction is completed, the spend is finalized and
+  the intermediary earns karma (never just for accepting). If it is declined or expires, the reservation is refunded in full.
+  Each request resolves once (`store.resolveIntro`), so rewards and refunds cannot be duplicated.
+- John is covered by his university ("Covered by Harvard"): the price is crossed out, nothing is reserved, and intermediaries
+  still earn karma. The **Demo menu** (and a dashed "Demo" row under the search results) switches Harvard-sponsored / Independent.
+- Demo controls (dashed "Demo" rows on pending requests, and the Demo menu) simulate Completed, Declined, or Expires.
+- Balances, request statuses, the karma activity ledger, and notifications all update from the same store.
+- Prices live in `src/data/economy.ts` (`ECONOMY.introPerIntermediary`). Spending never lowers a Pipeline's karma standing.

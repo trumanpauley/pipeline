@@ -15,7 +15,7 @@ export function Home({
   onSearch: () => void; onNotices: () => void; onDiscover: () => void; onPerson: (id: string) => void;
   onKarma: () => void; onHelp: (r: HelpRequest) => void;
 }) {
-  const { joined, posts, unread, personalKarma, earned } = useStore();
+  const { joined, posts, unread, availableKarma, earned } = useStore();
   const open = HELP_REQUESTS.filter((r) => joined.includes(r.pipeline) && !earned[r.id]).slice(0, 3);
   const mine = joined.map((id) => PIPELINES_BY_ID[id]);
   const recent = posts.filter((p) => joined.includes(p.pipeline)).slice(0, 5);
@@ -25,8 +25,8 @@ export function Home({
       <header className="pf-top">
         <Link to="/" className="pf-brand"><img src="/logo-mark.svg" alt="Pipeline" /></Link>
         <div className="pf-actions">
-          <button key={personalKarma} className="karma-chip" onClick={onKarma} aria-label={`Your karma: ${personalKarma}. Open karma`} data-tour="karma-chip">
-            <Icon name="zap" size={15} />{personalKarma.toLocaleString('en-US')}
+          <button key={availableKarma} className="karma-chip" onClick={onKarma} aria-label={`Your karma: ${availableKarma}. Open karma`} data-tour="karma-chip">
+            <Icon name="zap" size={15} />{availableKarma.toLocaleString('en-US')}
           </button>
           <button className="icon-btn" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
           <button className="icon-btn bell" onClick={onNotices} aria-label={`Notifications${unread ? `, ${unread} new` : ''}`}>

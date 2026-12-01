@@ -16,7 +16,7 @@ export const STAGES: { id: StageId; icon: 'grid' | 'dial' | 'network' | 'handsha
     blurb: 'Tell Pipeline, privately, how comfortable you would feel reaching out to someone. It is how Pipeline learns who you can actually reach.',
     task: 'Rate how comfortable you would feel reaching out to {name}.', done: 'Private to you. Now see how Pipeline uses it.', cta: 'Show me' },
   { id: 'connections', icon: 'network', title: 'Find connections',
-    blurb: 'Search anyone, and a route lights up through the people you already know, chosen with help from your private answers.',
+    blurb: 'Search anyone, and a route lights up through the people you already know, chosen with help from your private answers. Searching is free; activating a connection is what karma is for.',
     task: 'Watch the route light up.', done: 'Tap Why this route? to see the reasons. Your answers are never shown.', cta: 'Show me' },
   { id: 'help', icon: 'handshake', title: 'Help someone',
     blurb: 'Members ask for advice, introductions, and referrals. You can be the one who helps.',
