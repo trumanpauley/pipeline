@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Avatar, AvatarStack, Dots, Glyph, Icon } from '../../components/bits';
+import { InfoTip, PageTip } from '../../components/Hint';
+import { KARMA_VALUES, rankOf, REQUESTS_BY_POST, type HelpRequest } from '../../data/karma';
 import { HELP_LABEL, JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { OPPORTUNITIES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
 import { Link } from '../../lib/router';
@@ -9,9 +11,11 @@ import { cardBg } from './Home';
 type Tab = 'updates' | 'members' | 'opportunities';
 type Sort = 'closest' | 'recent' | 'help';
 
-export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: string) => void }) {
+export function PipelinePage({ id, onPerson, onHelp, onKarma }: {
+  id: string; onPerson: (id: string) => void; onHelp: (r: HelpRequest) => void; onKarma: () => void;
+}) {
   const pipe = PIPELINES_BY_ID[id];
-  const { posts, addAsk, helped, toggleHelp, joined } = useStore();
+  const { posts, addAsk, helped, toggleHelp, joined, pipelineKarma, earned } = useStore();
   const [tab, setTab] = useState<Tab>('updates');
   const [draft, setDraft] = useState('');
   const [q, setQ] = useState('');
@@ -57,6 +61,10 @@ export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: stri
             <AvatarStack people={featured} />
             <span>{members.length} people</span>
           </div>
+          <button className="karma-tag" onClick={onKarma} aria-label={`${pipe.name} karma ${pipelineKarma[id]}, rank ${rankOf(pipelineKarma, id)}. Open standings`}>
+            <Icon name="zap" size={14} />
+            <b key={pipelineKarma[id]}>{(pipelineKarma[id] ?? 0).toLocaleString('en-US')}</b> Pipeline karma · #{rankOf(pipelineKarma, id)} of {Object.keys(pipelineKarma).length}
+          </button>
         </div>
       </header>
 
@@ -66,9 +74,11 @@ export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: stri
             {t === 'updates' ? 'Updates' : t === 'members' ? 'People' : 'Opportunities'}
           </button>
         ))}
+        <span className="tabs-info"><InfoTip id={tab === 'updates' ? 'tab-updates' : tab === 'members' ? 'tab-members' : 'tab-opportunities'} /></span>
       </nav>
 
       <main className="pf-main">
+        <PageTip id="pipeline" />
         {tab === 'updates' && (
           <>
             <form className="composer" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { addAsk(id, draft.trim()); setDraft(''); } }}>
@@ -90,7 +100,20 @@ export function PipelinePage({ id, onPerson }: { id: string; onPerson: (id: stri
                       <span className={`kind kind-${post.kind}`}>{post.kind === 'ask' ? 'Ask' : post.kind === 'win' ? 'Win' : post.kind === 'event' ? 'Event' : 'Update'}</span>
                     </button>
                     <p className="post-text">{post.text}</p>
-                    {post.author !== JOHN_ID && (
+                    {REQUESTS_BY_POST[post.id] ? (() => {
+                      const req = REQUESTS_BY_POST[post.id];
+                      const pts = KARMA_VALUES[req.kind].points;
+                      return (
+                        <div className="post-foot">
+                          <span className="fine">{earned[req.id] ? 'Confirmed by ' + a.name.split(' ')[0] : `${KARMA_VALUES[req.kind].label} earns +${pts} karma`}</span>
+                          {earned[req.id]
+                            ? <span className="chip solid"><Icon name="check" size={14} /> You helped</span>
+                            : <button className="chip solid" data-tour={`help-${post.id}`} onClick={() => onHelp(req)}>
+                              {KARMA_VALUES[req.kind].verb}
+                            </button>}
+                        </div>
+                      );
+                    })() : post.author !== JOHN_ID && (
                       <div className="post-foot">
                         {hs.length > 0 && <span className="fine"><AvatarStack people={hs} size={20} /> &nbsp;{hs.length} offered to help</span>}
                         <button className={`chip ${on ? 'solid' : ''}`} onClick={() => toggleHelp(post.id)}>

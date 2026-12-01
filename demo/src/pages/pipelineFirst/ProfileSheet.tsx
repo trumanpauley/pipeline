@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Avatar, Dots, Icon, Sheet } from '../../components/bits';
+import { InfoTip } from '../../components/Hint';
 import { BOND_LABEL, HELP_LABEL, JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { PIPELINES_BY_ID } from '../../data/pipelines';
 import { introPaths, tie } from '../../data/graph';
@@ -16,12 +17,12 @@ function draftFor(targetId: string, via: string | null): string {
   return `Hi ${first(t.name)}, we are both part of ${shared ? PIPELINES_BY_ID[shared].name : 'Pipeline'}. I would appreciate 15 minutes to hear how you got into ${t.org}. Thank you!`;
 }
 
-export function ProfileSheet({ id, onClose }: { id: string; onClose: () => void }) {
+export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via?: string | null; onClose: () => void }) {
   const p = PEOPLE_BY_ID[id];
   const { intros, sendIntro } = useStore();
   const paths = introPaths(id);
   const direct = tie(JOHN_ID, id);
-  const [via, setVia] = useState<string | null>(direct === 0 ? paths[0]?.via ?? null : null);
+  const [via, setVia] = useState<string | null>(initialVia ?? (direct === 0 ? paths[0]?.via ?? null : null));
   const [composing, setComposing] = useState(false);
   const [text, setText] = useState('');
   const sent = intros[id];
@@ -51,7 +52,7 @@ export function ProfileSheet({ id, onClose }: { id: string; onClose: () => void 
       </div>
 
       <section className="stack-s">
-        <h3 className="eyebrow">Shared Pipelines</h3>
+        <h3 className="eyebrow">Shared Pipelines <InfoTip id="profile" /></h3>
         <div className="chips">
           {shared.length
             ? shared.map((s) => <span key={s} className="chip">{PIPELINES_BY_ID[s].name}</span>)

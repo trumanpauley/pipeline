@@ -1,4 +1,6 @@
 import { Avatar, Glyph, Icon } from '../../components/bits';
+import { InfoTip } from '../../components/Hint';
+import { HELP_REQUESTS, KARMA_VALUES, type HelpRequest } from '../../data/karma';
 import { JOHN, PEOPLE_BY_ID } from '../../data/people';
 import { PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
 import { Link } from '../../lib/router';
@@ -8,9 +10,13 @@ export const cardBg = (hue: [number, number]) =>
   `linear-gradient(145deg, hsl(${hue[0]} 52% 34%) 0%, hsl(${hue[1]} 55% 16%) 100%)`;
 
 export function Home({
-  onSearch, onNotices, onDiscover, onPerson,
-}: { onSearch: () => void; onNotices: () => void; onDiscover: () => void; onPerson: (id: string) => void }) {
-  const { joined, posts, unread } = useStore();
+  onSearch, onNotices, onDiscover, onPerson, onKarma, onHelp,
+}: {
+  onSearch: () => void; onNotices: () => void; onDiscover: () => void; onPerson: (id: string) => void;
+  onKarma: () => void; onHelp: (r: HelpRequest) => void;
+}) {
+  const { joined, posts, unread, personalKarma, earned } = useStore();
+  const open = HELP_REQUESTS.filter((r) => joined.includes(r.pipeline) && !earned[r.id]).slice(0, 3);
   const mine = joined.map((id) => PIPELINES_BY_ID[id]);
   const recent = posts.filter((p) => joined.includes(p.pipeline)).slice(0, 5);
 
@@ -19,6 +25,9 @@ export function Home({
       <header className="pf-top">
         <Link to="/" className="pf-brand"><img src="/logo-mark.svg" alt="Pipeline" /></Link>
         <div className="pf-actions">
+          <button key={personalKarma} className="karma-chip" onClick={onKarma} aria-label={`Your karma: ${personalKarma}. Open karma`} data-tour="karma-chip">
+            <Icon name="zap" size={15} />{personalKarma.toLocaleString('en-US')}
+          </button>
           <button className="icon-btn" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
           <button className="icon-btn bell" onClick={onNotices} aria-label={`Notifications${unread ? `, ${unread} new` : ''}`}>
             <Icon name="bell" />{unread > 0 && <span className="bell-dot">{unread}</span>}
@@ -39,16 +48,16 @@ export function Home({
 
         <section>
           <div className="section-head">
-            <h2 className="h2">My Pipelines</h2>
+            <h2 className="h2">My Pipelines <InfoTip id="home-pipelines" /></h2>
             <button className="link" onClick={onDiscover}>Discover</button>
           </div>
-          <div className="grid">
+          <div className="grid" data-tour="pipelines">
             {mine.map((p, i) => {
               const latest = posts.find((x) => x.pipeline === p.id);
               const author = latest && PEOPLE_BY_ID[latest.author];
               const fresh = posts.filter((x) => x.pipeline === p.id && x.ago !== undefined && /^(\d+h|now)$/.test(x.ago)).length;
               return (
-                <Link key={p.id} to={`/pipelines/${p.id}`} className="card fade-up">
+                <Link key={p.id} to={`/pipelines/${p.id}`} className="card fade-up" dataTour={i === 0 ? 'pipeline-card' : undefined}>
                   <div className="card-art" style={{ background: cardBg(p.hue), animationDelay: `${i * 50}ms` }}>
                     <span className="card-glyph"><Glyph kind={p.kind} size={92} /></span>
                     {fresh > 0 && <span className="card-badge">{fresh} new</span>}
@@ -68,7 +77,36 @@ export function Home({
         </section>
 
         <section>
-          <div className="section-head"><h2 className="h2">Recent activity</h2></div>
+          <div className="section-head">
+            <h2 className="h2">Ways to help <InfoTip id="home-help" /></h2>
+            <button className="link" onClick={onKarma}>Your karma</button>
+          </div>
+          {open.length > 0 ? (
+            <ul className="help-list">
+              {open.map((r) => {
+                const a = PEOPLE_BY_ID[r.asker];
+                const post = posts.find((x) => x.id === r.postId);
+                return (
+                  <li key={r.id} className="help-card fade-up">
+                    <Avatar person={a} size={38} />
+                    <div className="grow">
+                      <span><strong>{a.name}</strong> <span className="fine inline">in {PIPELINES_BY_ID[r.pipeline].name}</span></span>
+                      <span className="help-snippet">{post?.text}</span>
+                    </div>
+                    <button className="chip solid" onClick={() => onHelp(r)}>
+                      {KARMA_VALUES[r.kind].verb} · +{KARMA_VALUES[r.kind].points}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted caught-up"><Icon name="check" size={16} /> You have helped everyone for now. Thank you.</p>
+          )}
+        </section>
+
+        <section>
+          <div className="section-head"><h2 className="h2">Recent activity <InfoTip id="home-activity" /></h2></div>
           <ul className="activity">
             {recent.map((post) => {
               const a = PEOPLE_BY_ID[post.author];

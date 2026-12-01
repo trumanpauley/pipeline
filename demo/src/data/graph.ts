@@ -82,3 +82,43 @@ export function mutualCount(target: string): number {
 export function directConnections(): string[] {
   return [...(adj[JOHN_ID]?.keys() ?? [])].sort((a, b) => tie(JOHN_ID, b) - tie(JOHN_ID, a));
 }
+
+/** Pipelines two people share, in the order they appear on the first person's profile. */
+export function sharedPipelines(a: string, b: string): string[] {
+  const pa = PEOPLE_BY_ID[a]?.pipelines ?? [];
+  const pb = PEOPLE_BY_ID[b]?.pipelines ?? [];
+  return pa.filter((x) => pb.includes(x));
+}
+
+/** Everyone `id` is tied to. */
+export function neighborsOf(id: string): string[] {
+  return [...(adj[id]?.keys() ?? [])];
+}
+
+export interface Route {
+  /** Person ids from John to the target, inclusive. */
+  path: string[];
+  score: number;
+}
+
+/**
+ * Routes from John to `target`, best first: the direct tie (if any), then one-introduction paths.
+ * If nothing shorter exists, the best three-person chain, so every fictional person is reachable.
+ */
+export function routesTo(target: string): Route[] {
+  if (target === JOHN_ID) return [];
+  const out: Route[] = [];
+  if (tie(JOHN_ID, target) > 0) out.push({ path: [JOHN_ID, target], score: 100 + tie(JOHN_ID, target) });
+  for (const p of introPaths(target)) out.push({ path: [JOHN_ID, p.via, target], score: p.score });
+  if (!out.length) {
+    for (const [a, s1] of adj[JOHN_ID] ?? []) {
+      for (const [b, s2] of adj[a] ?? []) {
+        if (b === JOHN_ID || b === target) continue;
+        const s3 = tie(b, target);
+        if (s3 > 0) out.push({ path: [JOHN_ID, a, b, target], score: Math.min(s1, s2, s3) + (s1 + s2 + s3) / 10 });
+      }
+    }
+    out.sort((x, y) => y.score - x.score);
+  }
+  return out;
+}

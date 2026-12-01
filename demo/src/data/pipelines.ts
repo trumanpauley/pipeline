@@ -47,6 +47,18 @@ export function membersOf(pipelineId: string) {
 
 /** Simulated activity. Every post below is fictional and marked as such in the UI. */
 export const POSTS: Post[] = [
+  // ───── Open requests John can help with (karma demo) ─────
+  { id: 'h1', pipeline: 'baseball', author: 'owen', kind: 'ask',
+    text: 'Thinking about majoring in economics. Which intro courses were actually worth it, and how did you balance them with practice?', ago: '1h' },
+  { id: 'h2', pipeline: 'intern', author: 'aisha', kind: 'ask',
+    text: 'Heading into the return-offer conversations. Has anyone been through it and willing to share what to expect?', ago: '2h' },
+  { id: 'h3', pipeline: 'dunster', author: 'hannah', kind: 'ask',
+    text: 'I am curious about moving into aerospace software. Does anyone know someone who has worked at SpaceX?', ago: '3h' },
+  { id: 'h4', pipeline: 'es139', author: 'sofia', kind: 'ask',
+    text: 'Looking to meet an early-stage investor who has worked with student founders. A warm introduction would mean a lot.', ago: '4h' },
+  { id: 'h5', pipeline: 'college', author: 'benji', kind: 'ask',
+    text: 'Looking for a referral to the Goldman Sachs Summer 2027 analyst program. Applications open in January.', ago: '5h' },
+
   { id: 'b1', pipeline: 'baseball', author: 'ryan', kind: 'ask',
     text: 'Our group is looking for a couple of Summer 2027 analyst referrals. If you are interested in banking, message me and I will pass your name along.', ago: '2h', helpers: ['marcus', 'tyler'] },
   { id: 'b2', pipeline: 'baseball', author: 'coach', kind: 'event',
