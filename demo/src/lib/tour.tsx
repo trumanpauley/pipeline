@@ -1,18 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { routesTo, sharedPipelines } from '../data/graph';
+import { JOHN_ID } from '../data/people';
 import { usePath } from './router';
 
 /**
  * The guided pitch. It does not replace the app: each stage sends the visitor to a real screen,
  * points at the control to use, and moves on when they have actually done it.
  */
-export type StageId = 'pipelines' | 'connections' | 'help' | 'karma';
-export const STAGES: { id: StageId; icon: 'grid' | 'network' | 'handshake' | 'zap'; title: string; blurb: string; task: string; done: string; cta: string }[] = [
+export type StageId = 'pipelines' | 'comfort' | 'connections' | 'help' | 'karma';
+export const STAGES: { id: StageId; icon: 'grid' | 'dial' | 'network' | 'handshake' | 'zap'; title: string; blurb: string; task: string; done: string; cta: string }[] = [
   { id: 'pipelines', icon: 'grid', title: 'Your Pipelines',
     blurb: 'Your teams, clubs, house, classes, and jobs, each one a community you already belong to.',
     task: 'Open any Pipeline.', done: 'Every Pipeline has updates, people, and opportunities.', cta: 'Show me' },
+  { id: 'comfort', icon: 'dial', title: 'Build your network',
+    blurb: 'Tell Pipeline, privately, how comfortable you would feel reaching out to someone. It is how Pipeline learns who you can actually reach.',
+    task: 'Rate how comfortable you would feel reaching out to {name}.', done: 'Private to you. Now see how Pipeline uses it.', cta: 'Show me' },
   { id: 'connections', icon: 'network', title: 'Find connections',
-    blurb: 'Search anyone or anything, and watch a route appear through the people you already know.',
-    task: 'Watch the route light up.', done: 'That path runs through Pipelines you share.', cta: 'Show me' },
+    blurb: 'Search anyone, and a route lights up through the people you already know, chosen with help from your private answers.',
+    task: 'Watch the route light up.', done: 'Tap Why this route? to see the reasons. Your answers are never shown.', cta: 'Show me' },
   { id: 'help', icon: 'handshake', title: 'Help someone',
     blurb: 'Members ask for advice, introductions, and referrals. You can be the one who helps.',
     task: 'Tap Help on a request and send your reply.', done: 'Once they confirm, it counts.', cta: 'Show me' },
@@ -21,14 +26,17 @@ export const STAGES: { id: StageId; icon: 'grid' | 'network' | 'handshake' | 'za
     task: 'See how your help moved the standings.', done: 'Strong networks are built by contributors.', cta: 'Show me' },
 ];
 
-/** A query whose best route needs an introduction (checked in the build). */
-export const TOUR_QUERY = 'RedBird';
+/** The demo's example search, and the person Pipeline would first ask you to introduce you. */
+export const TOUR_QUERY = 'SpaceX';
+export const TOUR_TARGET = 'zoe';
+export const tourVia = (): string => routesTo(TOUR_TARGET)[0].path[1];
 
 export interface TourActions {
   go: (path: string) => void;
   openSearch: (query: string) => void;
   closeOverlays: () => void;
   openKarma: () => void;
+  openBuilder: (pipeline: string, startWith?: string, batch?: number) => void;
   /** The next open request that earns karma, if any. */
   nextRequest: () => { id: string; pipeline: string; postId: string } | null;
 }
@@ -87,7 +95,13 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
     setPhase('task');
     if (!a) return;
     if (id === 'pipelines') { a.closeOverlays(); a.go('/'); }
-    else if (id === 'connections') { a.closeOverlays(); a.openSearch(TOUR_QUERY); }
+    else if (id === 'comfort') {
+      a.closeOverlays();
+      const via = tourVia();
+      const pipeline = sharedPipelines(JOHN_ID, via)[0] ?? 'college';
+      a.go(`/pipelines/${pipeline}`);
+      a.openBuilder(pipeline, via, 3);
+    } else if (id === 'connections') { a.closeOverlays(); a.openSearch(TOUR_QUERY); }
     else if (id === 'help') {
       a.closeOverlays();
       const r = a.nextRequest();
@@ -107,7 +121,8 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
   const emit = useCallback((event: string) => {
     if (!active) return;
     const id = STAGES[stageRef.current].id;
-    if ((id === 'connections' && event === 'routeRevealed')
+    if ((id === 'comfort' && event === 'rated')
+      || (id === 'connections' && event === 'routeRevealed')
       || (id === 'help' && event === 'helpSent')
       || (id === 'karma' && event === 'karmaOpened')) finishTask(stageRef.current);
   }, [active, finishTask]);

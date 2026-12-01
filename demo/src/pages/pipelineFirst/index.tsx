@@ -3,6 +3,7 @@ import { DemoMenu, TourLayer } from '../../components/TourUI';
 import { HelpSheet } from '../../components/HelpSheet';
 import { KarmaEarned } from '../../components/KarmaEarned';
 import { KarmaSheet } from '../../components/KarmaSheet';
+import { NetworkBuilder } from '../../components/NetworkBuilder';
 import { AppShell } from '../../components/Shell';
 import { HELP_REQUESTS, type HelpRequest } from '../../data/karma';
 import { navigate, usePath } from '../../lib/router';
@@ -24,6 +25,7 @@ export function PipelineFirst() {
   const [person, setPerson] = useState<{ id: string; via?: string | null } | null>(null);
   const [help, setHelp] = useState<HelpRequest | null>(null);
   const [celebrate, setCelebrate] = useState<EarnResult | null>(null);
+  const [build, setBuild] = useState<{ pipeline: string; startWith?: string; batch?: number } | null>(null);
 
   const sub = path.startsWith('/pipelines/') ? path.split('/')[2] : undefined;
   const openPerson = (id: string, via?: string | null) => { setSearch(null); setNotices(false); setPerson({ id, via }); };
@@ -35,7 +37,8 @@ export function PipelineFirst() {
     tour.setActions({
       go: (p) => navigate(p),
       openSearch: (q) => { setPerson(null); setSearch(q); },
-      closeOverlays: () => { setSearch(null); setNotices(false); setDiscover(false); setKarma(false); setPerson(null); setHelp(null); },
+      closeOverlays: () => { setSearch(null); setNotices(false); setDiscover(false); setKarma(false); setPerson(null); setHelp(null); setBuild(null); },
+      openBuilder: (pipeline, startWith, batch) => setBuild({ pipeline, startWith, batch }),
       openKarma: () => { setCelebrate(null); setKarma(true); },
       nextRequest: () => { const r = nextRequest(); return r ? { id: r.id, pipeline: r.pipeline, postId: r.postId } : null; },
     });
@@ -43,13 +46,13 @@ export function PipelineFirst() {
 
   // "Reset demo" closes everything.
   useEffect(() => {
-    setSearch(null); setNotices(false); setDiscover(false); setKarma(false); setPerson(null); setHelp(null); setCelebrate(null);
+    setSearch(null); setNotices(false); setDiscover(false); setKarma(false); setPerson(null); setHelp(null); setCelebrate(null); setBuild(null);
   }, [resetNonce]);
 
   return (
     <AppShell>
       {sub
-        ? <PipelinePage id={sub} onPerson={openPerson} onHelp={setHelp} onKarma={() => setKarma(true)} />
+        ? <PipelinePage id={sub} onPerson={openPerson} onHelp={setHelp} onKarma={() => setKarma(true)} onBuild={(pipeline) => setBuild({ pipeline })} />
         : <Home onSearch={() => setSearch('')} onDiscover={() => setDiscover(true)} onPerson={openPerson}
             onKarma={() => setKarma(true)} onHelp={setHelp}
             onNotices={() => { setNotices(true); markRead(); }} />}
@@ -58,6 +61,7 @@ export function PipelineFirst() {
       {discover && <DiscoverSheet onClose={() => setDiscover(false)} />}
       {person && <ProfileSheet key={`${person.id}-${person.via ?? ''}`} id={person.id} via={person.via} onClose={() => setPerson(null)} />}
       {help && <HelpSheet key={help.id} request={help} onClose={() => setHelp(null)} onEarned={setCelebrate} />}
+      {build && <NetworkBuilder key={`${build.pipeline}-${build.startWith ?? ''}`} pipelineId={build.pipeline} startWith={build.startWith} batch={build.batch} onClose={() => setBuild(null)} />}
       {karma && <KarmaSheet onClose={() => setKarma(false)} />}
       {celebrate && (
         <KarmaEarned result={celebrate} onClose={() => setCelebrate(null)}

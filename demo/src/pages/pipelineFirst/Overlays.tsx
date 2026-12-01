@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
+import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
 import { NetworkGraph, pipeLabel, routePipelineIds } from '../../components/NetworkGraph';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { OPPORTUNITIES, PIPELINES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
+import { explainRoute } from '../../data/explain';
 import { mutualCount, routesTo, sharedPipelines } from '../../data/graph';
 import { useStore } from '../../lib/store';
 import { useTour } from '../../lib/tour';
@@ -17,8 +19,10 @@ export function SearchOverlay({
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const { joined } = useStore();
+  const { joined, comfort } = useStore();
   const tour = useTour();
+  const [why, setWhy] = useState(false);
+  const [rating, setRating] = useState<string | null>(null);
   const term = q.trim().toLowerCase();
 
   // The tour can open Search with a query already typed out.
@@ -48,8 +52,11 @@ export function SearchOverlay({
   // Each new search lights up the best route to its top result.
   const defaultId = people[0]?.id ?? opps[0]?.by ?? null;
   useEffect(() => { setTarget(defaultId); setSelected(defaultId); }, [defaultId]);
+  useEffect(() => setWhy(false), [target]);
 
-  const route = useMemo(() => (target ? routesTo(target)[0] : undefined), [target]);
+  const routes = useMemo(() => (target ? routesTo(target, comfort) : []), [target, comfort]);
+  const route = routes[0];
+  const reasons = useMemo(() => explainRoute(routes, comfort), [routes, comfort]);
   const sel = selected ? PEOPLE_BY_ID[selected] : null;
   const onPath = !!(route && selected && route.path.includes(selected));
   const chips = useMemo(() => route
@@ -69,7 +76,7 @@ export function SearchOverlay({
       </div>
       <div className="search-body">
         <div className="search-graph">
-          <NetworkGraph target={target} selected={selected} onSelect={(id) => { setSelected(id); }}
+          <NetworkGraph target={target} routes={routes} selected={selected} onSelect={(id) => { setSelected(id); }}
             onRevealed={() => tour.emit('routeRevealed')} />
           <div className="route-card" aria-live="polite">
             {!target || !sel ? (
@@ -87,6 +94,18 @@ export function SearchOverlay({
                     {chips.length > 0 && <span className="fine inline"> · through {chips.join(' and ')}</span>}
                   </p>
                 )}
+                {route && selected === target && (
+                  <>
+                    <button className="why-btn" onClick={() => setWhy((w) => !w)} aria-expanded={why}>
+                      <Icon name="help" size={14} /> Why this route?
+                    </button>
+                    {why && (
+                      <ul className="why-list fade-up">
+                        {reasons.map((r) => <li key={r}>{r}</li>)}
+                      </ul>
+                    )}
+                  </>
+                )}
                 {selected !== target && onPath && <p className="route-path"><Icon name="route" size={15} /> Can introduce you to {first(PEOPLE_BY_ID[target].name)}</p>}
                 {selected !== target && !onPath && selected !== JOHN_ID && <p className="route-path"><Icon name="users" size={15} /> {sharedPipelines(JOHN_ID, selected!).map(pipeLabel).slice(0, 2).join(', ') || 'In your wider network'}</p>}
                 <div className="row route-actions">
@@ -103,6 +122,11 @@ export function SearchOverlay({
                   )}
                   {selected !== JOHN_ID && <button className="btn btn-secondary compact" onClick={() => onPerson(sel.id)}>View profile</button>}
                 </div>
+                {selected !== JOHN_ID && (
+                  <button className="priv-link" onClick={() => setRating(selected)}>
+                    <Icon name="lock" size={13} /> Your private comfort with {first(sel.name)}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -134,7 +158,7 @@ export function SearchOverlay({
                 <button key={p.id} className={`result ${p.id === target ? 'is-sel' : ''}`} onClick={() => pick(p.id)} aria-pressed={p.id === target}>
                   <Avatar person={p} size={40} />
                   <span><strong>{p.name}</strong><span className="fine">{subtitle(p)}</span></span>
-                  <span className="fine result-meta">{p.bond > 0 ? 'In your network' : `${mutualCount(p.id)} mutual`}</span>
+                  <span className="fine result-meta">{p.bond > 0 ? 'Direct connection' : `${mutualCount(p.id)} mutual`}</span>
                 </button>
               ))}
             </section>
@@ -153,6 +177,7 @@ export function SearchOverlay({
           {term && !people.length && !pipes.length && !opps.length && <p className="muted">No matches in this fictional network.</p>}
         </div>
       </div>
+      {rating && <ComfortSheet id={rating} onClose={() => { setRating(null); setSelected(target); }} />}
     </div>
   );
 }
@@ -197,7 +222,7 @@ export function DiscoverSheet({ onClose }: { onClose: () => void }) {
             <li key={p.id} className="discover-row">
               <span className="result-glyph" style={{ background: `linear-gradient(135deg, hsl(${p.hue[0]} 55% 40%), hsl(${p.hue[1]} 55% 24%))` }}><Glyph kind={p.kind} size={22} /></span>
               <span className="grow"><strong>{p.name}</strong>
-                <span className="fine">{members.length} people · {known} you know{mutual ? ` · ${mutual} one intro away` : ''}</span></span>
+                <span className="fine">{members.length} people · {known} direct connection{known === 1 ? '' : 's'}{mutual ? ` · ${mutual} one intro away` : ''}</span></span>
               <button className={`chip ${isIn ? '' : 'solid'}`} onClick={() => join(p.id)} disabled={isIn}>{isIn ? 'Joined' : 'Join'}</button>
             </li>
           );

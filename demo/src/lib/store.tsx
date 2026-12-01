@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ComfortEntry, Ratings } from '../data/comfort';
 import { BASE_PIPELINE_KARMA, JOHN_KARMA, KARMA_VALUES, rankOf, STARTING_LOG, type HelpRequest } from '../data/karma';
 import { NOTICES, POSTS } from '../data/pipelines';
 import type { Notice, Post } from '../data/types';
@@ -33,6 +34,10 @@ interface Store {
   notices: Notice[];
   unread: number;
   markRead: () => void;
+
+  /** John's private comfort answers (directional, session only). */
+  comfort: Ratings;
+  rate: (id: string, entry: ComfortEntry) => void;
 
   /** Karma */
   personalKarma: number;
@@ -70,6 +75,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [log, setLog] = useState<ContributionLog[]>(startLog);
   const [hintsOn, setHintsOn] = useState(true);
   const [seenTips, setSeenTips] = useState<Set<string>>(new Set());
+  const [comfort, setComfort] = useState<Ratings>({});
   const [resetNonce, setResetNonce] = useState(0);
 
   // The latest karma values, readable synchronously so one contribution can never be counted twice.
@@ -136,13 +142,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const rate = useCallback((id: string, entry: ComfortEntry) => {
+    setComfort((c) => {
+      // Skipping never overwrites a real answer: "not now" is not the same as rated, or not known.
+      if (entry.kind === 'skipped' && c[id] && c[id].kind !== 'skipped') return c;
+      return { ...c, [id]: entry };
+    });
+  }, []);
+
   const markTip = useCallback((id: string) => setSeenTips((s) => (s.has(id) ? s : new Set(s).add(id))), []);
 
   const reset = useCallback(() => {
     live.current = { personal: JOHN_KARMA, totals: BASE_PIPELINE_KARMA, earned: {} };
     setJoined(MINE); setPosts(POSTS); setHelped(new Set()); setIntros({}); setExtra([]); setRead(false);
     setPersonal(JOHN_KARMA); setTotals(BASE_PIPELINE_KARMA); setEarned({}); setLog(startLog());
-    setSeenTips(new Set()); setHintsOn(true);
+    setSeenTips(new Set()); setHintsOn(true); setComfort({});
     setResetNonce((n) => n + 1);
   }, []);
 
@@ -152,6 +166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: Store = {
     joined, join, leave, posts, addAsk, helped, toggleHelp, intros, sendIntro, notices, unread,
     markRead: () => setRead(true),
+    comfort, rate,
     personalKarma: personal, pipelineKarma: totals, earned, log, earn,
     hintsOn, setHintsOn, seenTips, markTip, resetNonce, reset,
   };

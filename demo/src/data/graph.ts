@@ -1,3 +1,4 @@
+import { INTRO_HISTORY, simulatedComfort, type Ratings } from './comfort';
 import { JOHN_ID, PEOPLE_BY_ID } from './people';
 
 /**
@@ -102,23 +103,56 @@ export interface Route {
 }
 
 /**
- * Routes from John to `target`, best first: the direct tie (if any), then one-introduction paths.
- * If nothing shorter exists, the best three-person chain, so every fictional person is reachable.
+ * How comfortable `a` would feel reaching out to `b`, 0–100. For John this is his own private answer
+ * when he has given one; otherwise (and for everyone else) a simulated, directional stand-in.
  */
-export function routesTo(target: string): Route[] {
+function comfortOf(a: string, b: string, ratings: Ratings): number {
+  if (a === JOHN_ID) {
+    const r = ratings[b];
+    if (r?.kind === 'rated') return r.value;
+    if (r?.kind === 'unknown') return 5;
+  }
+  return simulatedComfort(a, b, tie(a, b));
+}
+
+/** Quality of one hop, 0–1: private comfort first, then the confirmed tie and shared affiliations. */
+function hopQuality(a: string, b: string, ratings: Ratings): number {
+  const shared = Math.min(1, sharedPipelines(a, b).length / 2);
+  return 0.58 * (comfortOf(a, b, ratings) / 100) + 0.14 * (tie(a, b) / 5) + 0.12 * shared;
+}
+
+/**
+ * Scores a path from John. Considers private comfort (directional, per hop), confirmed relationships,
+ * shared affiliations, the number of intermediaries, and each intermediary's record of successful
+ * introductions. Sharing a Pipeline alone never creates a link: only confirmed ties form paths.
+ */
+function scorePath(path: string[], ratings: Ratings): number {
+  const q = path.slice(1).map((id, i) => hopQuality(path[i], id, ratings));
+  const weakest = Math.min(...q);
+  const mean = q.reduce((a, b) => a + b, 0) / q.length;
+  const middle = path.slice(1, -1);
+  const history = middle.length ? middle.reduce((s, id) => s + Math.min(1, (INTRO_HISTORY[id] ?? 0) / 8), 0) / middle.length : 0;
+  return 0.5 * weakest + 0.5 * mean + 0.14 * history - 0.1 * (path.length - 2);
+}
+
+/**
+ * Routes from John to `target`, best first. Candidates are the direct tie (if any) and one-introduction
+ * paths; if neither exists, the best three-person chain, so every fictional person is reachable.
+ * Passing John's private ratings can change which route comes first when an alternative exists.
+ */
+export function routesTo(target: string, ratings: Ratings = {}): Route[] {
   if (target === JOHN_ID) return [];
-  const out: Route[] = [];
-  if (tie(JOHN_ID, target) > 0) out.push({ path: [JOHN_ID, target], score: 100 + tie(JOHN_ID, target) });
-  for (const p of introPaths(target)) out.push({ path: [JOHN_ID, p.via, target], score: p.score });
-  if (!out.length) {
-    for (const [a, s1] of adj[JOHN_ID] ?? []) {
-      for (const [b, s2] of adj[a] ?? []) {
-        if (b === JOHN_ID || b === target) continue;
-        const s3 = tie(b, target);
-        if (s3 > 0) out.push({ path: [JOHN_ID, a, b, target], score: Math.min(s1, s2, s3) + (s1 + s2 + s3) / 10 });
+  const paths: string[][] = [];
+  if (tie(JOHN_ID, target) > 0) paths.push([JOHN_ID, target]);
+  for (const mid of adj[JOHN_ID]?.keys() ?? []) {
+    if (mid !== target && tie(mid, target) > 0) paths.push([JOHN_ID, mid, target]);
+  }
+  if (!paths.length) {
+    for (const a of adj[JOHN_ID]?.keys() ?? []) {
+      for (const b of adj[a]?.keys() ?? []) {
+        if (b !== JOHN_ID && b !== target && tie(b, target) > 0) paths.push([JOHN_ID, a, b, target]);
       }
     }
-    out.sort((x, y) => y.score - x.score);
   }
-  return out;
+  return paths.map((path) => ({ path, score: scorePath(path, ratings) })).sort((x, y) => y.score - x.score);
 }

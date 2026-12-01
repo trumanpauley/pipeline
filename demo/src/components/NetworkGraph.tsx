@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { JOHN_ID, PEOPLE_BY_ID } from '../data/people';
 import { PIPELINES_BY_ID } from '../data/pipelines';
-import { directConnections, neighborsOf, routesTo, sharedPipelines, tie } from '../data/graph';
+import { directConnections, neighborsOf, routesTo, sharedPipelines, tie, type Route } from '../data/graph';
 
 /**
  * The animated route graph. Searching lights up a path from "You" through the people who can
@@ -61,10 +61,9 @@ function makePositioner(w: number, h: number) {
   };
 }
 
-function layoutRoute(target: string, w: number, h: number): Graph {
+function layoutRoute(target: string, w: number, h: number, routes: Route[]): Graph {
   const mobile = w < 520;
   const { at, portrait } = makePositioner(w, h);
-  const routes = routesTo(target);
   const nodes = new Map<string, GNode>();
   const edges: GEdge[] = [];
   const pills: GPill[] = [];
@@ -173,9 +172,11 @@ const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(p
 const dly = (ms: number, dur?: number): CSSProperties => ({ ['--d' as string]: `${ms}ms`, ...(dur ? { ['--t' as string]: `${dur}ms` } : {}) });
 
 export function NetworkGraph({
-  target, selected, onSelect, onRevealed,
+  target, routes: given, selected, onSelect, onRevealed,
 }: {
   target: string | null;
+  /** The routes to draw, best first. Defaults to the plain network routes. */
+  routes?: Route[];
   selected: string | null;
   onSelect: (id: string) => void;
   onRevealed?: (target: string) => void;
@@ -194,9 +195,12 @@ export function NetworkGraph({
     return () => ro.disconnect();
   }, []);
 
+  const routes = useMemo(() => (target ? given ?? routesTo(target) : []), [target, given]);
+  // A new best route (for example after a comfort update) replays the reveal.
+  const sig = `${target ?? 'idle'}:${routes.slice(0, 3).map((r) => r.path.join('>')).join('|')}`;
   const g = useMemo(
-    () => (size.w > 40 && size.h > 40 ? (target ? layoutRoute(target, size.w, size.h) : layoutIdle(size.w, size.h)) : null),
-    [target, size.w, size.h],
+    () => (size.w > 40 && size.h > 40 ? (target ? layoutRoute(target, size.w, size.h, routes) : layoutIdle(size.w, size.h)) : null),
+    [target, routes, size.w, size.h],
   );
 
   const revealAt = g?.revealAt ?? 0;
@@ -206,12 +210,12 @@ export function NetworkGraph({
     const t = window.setTimeout(() => onRevealed(target), reduced() ? 0 : revealAt);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, ready, revealAt]);
+  }, [sig, ready, revealAt]);
 
   return (
     <div ref={wrap} className="graph">
       {g && (
-        <svg key={target ?? 'idle'} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className="graph-svg"
+        <svg key={sig} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className="graph-svg"
           role="group" aria-label={target ? `Route from you to ${PEOPLE_BY_ID[target]?.name}` : 'Your network'}>
           <g>{g.edges.filter((e) => e.kind === 'bg').map((e) => (
             <path key={e.key} d={e.d} pathLength={1} className="g-edge g-bg" style={dly(e.delay, e.dur)} />

@@ -33,3 +33,16 @@ All fictional content is labelled: a persistent "Demo · fictional data" badge a
 - **Route graph:** Search draws an animated path from You through the people who can introduce you, labelled with the shared Pipelines. Pure SVG + CSS (`src/components/NetworkGraph.tsx`); no graph library.
 - **Reset demo:** Demo menu → Reset demo puts every score, post and sent message back to the start.
 - Only new dependency: `lucide-react` (icons).
+
+## Private comfort ratings and comfort-aware routes
+
+- **Comfort, not strength.** The public connection-strength dots and labels are gone. Instead, John privately answers
+  "How comfortable would you feel reaching out to [name] for help?" on the circular dial (0–100 stored, a qualitative
+  label shown in the center). Answers can be skipped or marked "I do not know them"; an unrated person is never treated as 0.
+- **Build your network** (People tab of every Pipeline) opens a one-at-a-time rating flow. It is never required, and a
+  rating can be updated from any profile. Nothing about how anyone rated anyone is ever displayed.
+- **Routes** (`data/graph.ts`, `routesTo(target, ratings)`) weigh directional comfort, confirmed ties, shared affiliations,
+  the number of intermediaries and intro history. Sharing a Pipeline never creates a link on its own. Updating a rating can
+  change the recommended route; "Why this route?" explains it using public facts only (`data/explain.ts`).
+- Other people's comfort is a deterministic simulation (`data/comfort.ts`) and is never shown.
+- Ratings live in the in-memory store for the session and are cleared by "Reset demo".
