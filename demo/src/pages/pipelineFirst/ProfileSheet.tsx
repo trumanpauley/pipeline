@@ -4,7 +4,8 @@ import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
 import { IntroStatusCard, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
-import { PublicKarma } from '../../components/PublicKarma';
+import { ContributionDetails, KarmaStat } from '../../components/PublicKarma';
+import { KarmaMark } from '../../components/KarmaMark';
 import { ECONOMY, introPrice } from '../../data/economy';
 import { describeEntry } from '../../data/comfort';
 import { openTo, overlappingAffiliations, sharedInterests } from '../../data/context';
@@ -56,11 +57,12 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
           <h2 className="title">{p.name}</h2>
           <p className="muted">{subtitle(p)}</p>
           <p className="fine">{p.education}{p.gradYear ? ` · ${p.gradYear}` : ''} · {p.location}</p>
+          <KarmaStat person={id} />
         </div>
       </div>
       <p className="fine fictional">Fictional profile for demonstration</p>
 
-      <div className="profile-stats">
+      <div className="profile-stats is-quiet">
         <div>
           <span className="eyebrow">Connection</span>
           <strong>{direct > 0 ? 'Direct connection' : 'Not directly connected'}</strong>
@@ -73,8 +75,6 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
             : <span className="fine">Nothing listed</span>}
         </div>
       </div>
-
-      <PublicKarma person={id} />
 
       <div className="comfort-row">
         <span className="comfort-lock"><Icon name="lock" size={16} /></span>
@@ -114,6 +114,8 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
         <div className="chips">{p.interests.map((i) => <span key={i} className="chip ghost">{i}</span>)}</div>
       </section>
 
+      <ContributionDetails person={id} />
+
       {convo && <IntroStatusCard id={convo.id} />}
       {latest && <IntroStatusCard id={latest.id} />}
       {sent ? (
@@ -142,7 +144,7 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
                   return (
                     <button key={x.via} className={`path ${via === x.via ? 'is-on' : ''}`} onClick={() => setVia(x.via)}>
                       <Avatar person={m} size={32} />
-                      <span><strong>{m.name}</strong><span className="fine">{subtitle(m)}</span></span>
+                      <span><span className="namerow"><strong>{m.name}</strong><KarmaMark person={m.id} /></span><span className="fine">{subtitle(m)}</span></span>
                       <span className="fine path-shared">{sharedPipelines(JOHN_ID, x.via).slice(0, 2).map((s) => PIPELINES_BY_ID[s].name).join(' · ')}</span>
                     </button>
                   );

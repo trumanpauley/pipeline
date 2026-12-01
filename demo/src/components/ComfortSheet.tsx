@@ -1,3 +1,4 @@
+import { KarmaMark } from './KarmaMark';
 import { PEOPLE_BY_ID, subtitle } from '../data/people';
 import { useStore } from '../lib/store';
 import { useTour } from '../lib/tour';
@@ -14,7 +15,7 @@ export function ComfortSheet({ id, onClose }: { id: string; onClose: () => void 
     <Sheet onClose={onClose}>
       <div className="rate-head">
         <Avatar person={p} size={56} />
-        <div><h2 className="title">{p.name}</h2><p className="muted">{subtitle(p)}</p></div>
+        <div><h2 className="title">{p.name}</h2><p className="muted">{subtitle(p)}</p><KarmaMark person={p.id} /></div>
       </div>
       <ComfortRater person={p} initial={entry?.kind === 'rated' ? entry.value : undefined} submitLabel="Save"
         onSubmit={(value) => { rate(id, { kind: 'rated', value }); tour.emit('rated'); onClose(); }}

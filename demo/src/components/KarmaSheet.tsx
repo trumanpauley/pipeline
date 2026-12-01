@@ -7,7 +7,7 @@ import { useTour } from '../lib/tour';
 import { Glyph, Icon, Sheet } from './bits';
 import { InfoTip } from './Hint';
 import { IntroStatusCard } from './IntroEconomy';
-import { PublicKarma } from './PublicKarma';
+import { ContributionDetails, KarmaStat } from './PublicKarma';
 import { ECONOMY } from '../data/economy';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -107,7 +107,8 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
 
       <section className="stack-s">
         <h3 className="eyebrow">How others see you</h3>
-        <PublicKarma person="john" />
+        <KarmaStat person="john" />
+        <ContributionDetails person="john" />
       </section>
 
       <section className="stack-s">

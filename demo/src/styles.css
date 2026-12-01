@@ -617,3 +617,20 @@ ol { margin: 0; padding: 0; list-style: none; }
 .pk-num.is-rising { color: var(--accent-hi); transition: color 0.4s; }
 .pk-num { font-size: 22px; transition: color 0.8s; }
 .pk-orb { width: 30px; height: 30px; }
+
+/* ---------- Karma earned in the profile header ---------- */
+.ks { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--accent-hi); }
+.ks-num { font-size: 22px; line-height: 1; font-weight: 650; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.ks-label { font-size: 13.5px; color: var(--text-2); }
+.ks .tip-btn { width: 20px; height: 20px; }
+.ks.is-rising .ks-num { color: var(--accent-hi); text-shadow: 0 0 14px rgba(142, 164, 245, 0.55); transition: color 0.4s, text-shadow 0.4s; }
+.ks-num { transition: color 0.8s, text-shadow 0.8s; }
+.profile-stats.is-quiet strong { font-size: 14px; font-weight: 520; color: var(--text-2); }
+.pk-more { border-top: 1px solid var(--line); padding-top: 12px; }
+.pk-more summary { cursor: pointer; font-size: 13px; color: var(--text-3); list-style: none; }
+.pk-more summary::-webkit-details-marker { display: none; }
+.pk-more summary::before { content: '+ '; }
+.pk-more[open] summary::before { content: '– '; }
+.pk-more[open] summary { margin-bottom: 8px; }
+.pk-more .pk-where { margin-top: 8px; }
+.rate-head .km, .builder-who .km { margin-top: 4px; font-size: 12.5px; }
