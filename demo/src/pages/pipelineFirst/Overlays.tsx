@@ -113,7 +113,7 @@ export function SearchOverlay({
         <button className="link" onClick={onClose}>Close</button>
       </div>
       <div className="search-body">
-        <div className={`search-graph ${fading ? 'is-fading' : ''}`}>
+        <div className={`search-graph ${fading ? 'is-fading' : ''} ${ENTERPRISE ? 'is-ent' : ''}`}>
           <NetworkGraph target={target} routes={ENTERPRISE ? shown : routes} selected={selected} onSelect={(id) => { setSelected(id); }}
             onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
           <div className="route-card" aria-live="polite">
