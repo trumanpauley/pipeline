@@ -128,21 +128,11 @@ export const ENT_RELATIONSHIPS: Record<string, { how: string; strength: number }
   'calloway|sarah': { how: 'Sarah currently advises Meridian’s executive leadership team, including Richard.', strength: 4 },
 };
 
-/**
- * The three trusted paths to the Meridian CFO. Recommendation is computed (see `scoreEnterpriseRoute` in graph.ts):
- * relationship strength, relevance to the objective, and the number of intermediaries, so the shortest route is not
- * automatically the best.
- */
-export const ENT_ROUTES: { path: string[]; relevance: number; history: string[]; note: string }[] = [
-  { path: ['john', 'priya', 'calloway'], relevance: 1,
-    history: ['Led financial planning at Meridian (2016–22) and reported directly to Richard.'],
-    note: 'Strongest relationship and most relevant: Priya worked directly under Richard, she is your Northgate colleague, and it takes only one introduction.' },
-  { path: ['john', 'david', 'calloway'], relevance: 0.55,
-    history: ['Harvard Business School classmate of Richard. Managing Director at Cedar Point Capital.'],
-    note: 'One introduction, but a looser tie: David and Richard are classmates who keep in touch occasionally, with no day-to-day finance work together.' },
-  { path: ['john', 'james', 'sarah', 'calloway'], relevance: 0.75,
-    history: ['Former Salesforce colleague. SVP at Ledgerline Systems.', 'Advises Meridian’s executive leadership. Managing Partner at Wright Advisory.'],
-    note: 'Two introductions, so two people have to say yes. Sarah’s access to Meridian’s leadership is current, but the chain is longer and each tie is looser.' },
+/** The three trusted paths to the Meridian CFO. They are ranked in `enterpriseRoutes` (graph.ts), not here. */
+export const ENT_ROUTES: string[][] = [
+  ['john', 'priya', 'calloway'],
+  ['john', 'david', 'calloway'],
+  ['john', 'james', 'sarah', 'calloway'],
 ];
 
 export const ENT_PIPELINES: Pipeline[] = [

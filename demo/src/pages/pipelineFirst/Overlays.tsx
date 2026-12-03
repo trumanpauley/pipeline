@@ -1,7 +1,7 @@
 import { ENTERPRISE } from '../../lib/mode';
 import { SCRIPTED_QUERY } from '../../data/enterprise';
-import { EnterpriseGraph } from '../../components/EnterpriseGraph';
-import { RoutePanel } from '../../components/RoutePanel';
+import { AltRoutes } from '../../components/AltRoutes';
+import { Relationships } from '../../components/Relationships';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
@@ -34,6 +34,8 @@ export function SearchOverlay({
   const [introFor, setIntroFor] = useState<{ via: string[]; mode: 'intro' | 'message' } | null>(null);
   const [foundKey, setFoundKey] = useState<string | null>(null);
   const [routeIdx, setRouteIdx] = useState(0);
+  const [altOpen, setAltOpen] = useState(false);
+  const [fading, setFading] = useState(false);
   const term = q.trim().toLowerCase();
 
   // The tour can open Search with a query already typed out.
@@ -73,9 +75,15 @@ export function SearchOverlay({
   useEffect(() => setWhy(false), [target]);
 
   const routes = useMemo(() => (target ? routesTo(target, comfort) : []), [target, comfort]);
-  useEffect(() => setRouteIdx(0), [target, routes]);
+  useEffect(() => { setRouteIdx(0); setAltOpen(false); }, [target, routes]);
   const route = routes[ENTERPRISE ? Math.min(routeIdx, Math.max(0, routes.length - 1)) : 0];
-  const reasons = useMemo(() => explainRoute(routes, comfort), [routes, comfort]);
+  // Only the chosen route is drawn and lit: switching routes recalculates the path, like Maps.
+  const shown = useMemo(() => (route ? [route] : []), [route]);
+  const switchRoute = (i: number) => {
+    setAltOpen(false); setFading(true);
+    window.setTimeout(() => { setRouteIdx(i); setFading(false); }, 280);
+  };
+  const reasons = useMemo(() => explainRoute(route ? [route] : [], comfort), [route, comfort]);
   const sel = selected ? PEOPLE_BY_ID[selected] : null;
   const onPath = !!(route && selected && route.path.includes(selected));
   const chips = useMemo(() => route
@@ -83,7 +91,7 @@ export function SearchOverlay({
 
   const pick = (id: string) => { if (id === selected && id === target) return onPerson(id); setTarget(id); setSelected(id); };
   // "Connection found!" lands once the route has finished drawing; the introduction option follows it.
-  const routeKey = target && route ? (ENTERPRISE ? `${target}:${routes.map((r) => r.path.join('>')).join('|')}` : `${target}:${route.path.join('>')}`) : null;
+  const routeKey = target && route ? `${target}:${route.path.join('>')}` : null;
   const found = !!routeKey && foundKey === routeKey;
   const chain = route && route.path.length > 2 ? route.path.slice(1, -1) : [];
   const price = route ? introPrice(route.path) : 0;
@@ -105,19 +113,9 @@ export function SearchOverlay({
         <button className="link" onClick={onClose}>Close</button>
       </div>
       <div className="search-body">
-        <div className="search-graph">
-          {ENTERPRISE ? (
-            <EnterpriseGraph target={target} routes={routes} active={Math.min(routeIdx, Math.max(0, routes.length - 1))} selected={selected}
-              onPickRoute={setRouteIdx}
-              onSelect={(id) => {
-                const ri = routes.findIndex((rt) => rt.path.slice(1, -1).includes(id));
-                if (ri >= 0 && selected === target) setRouteIdx(ri); else setSelected(id);
-              }}
-              onRevealed={() => setFoundKey(routeKey)} />
-          ) : (
-            <NetworkGraph target={target} routes={routes} selected={selected} onSelect={(id) => { setSelected(id); }}
-              onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
-          )}
+        <div className={`search-graph ${fading ? 'is-fading' : ''}`}>
+          <NetworkGraph target={target} routes={ENTERPRISE ? shown : routes} selected={selected} onSelect={(id) => { setSelected(id); }}
+            onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
           <div className="route-card" aria-live="polite">
             {!target || !sel ? (
               <p className="route-idle"><Icon name="network" size={16} /> Your network. Search a person, company, or industry and a route lights up.</p>
@@ -131,22 +129,22 @@ export function SearchOverlay({
                   ? (
                     <div className="found" key={routeKey} role="status">
                       <span className="found-ico"><Icon name="spark" size={16} /></span>
-                      <strong>{ENTERPRISE ? `${routes.length} trusted ${routes.length === 1 ? 'path' : 'paths'} found.` : 'Connection found!'}</strong>
-                      {!ENTERPRISE && <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>}
+                      <strong>Connection found!</strong>
+                      <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>
                     </div>
                   )
                   : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
-                {route && selected === target && !ENTERPRISE && (
+                {route && selected === target && (
                   <p className="route-path">
                     <Icon name="route" size={15} />
                     {route.path.map((id) => (id === JOHN_ID ? 'You' : first(PEOPLE_BY_ID[id].name))).join(' → ')}
                     {chips.length > 0 && <span className="fine inline"> · through {chips.join(' and ')}</span>}
                   </p>
                 )}
-                {ENTERPRISE && route && selected === target && found && (
-                  <RoutePanel routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={setRouteIdx} onPerson={(id) => onPerson(id)} />
+                {ENTERPRISE && route && selected === target && found && route.path.length > 2 && (
+                  <Relationships path={route.path} onPerson={(id) => onPerson(id)} />
                 )}
-                {route && selected === target && !ENTERPRISE && (
+                {route && selected === target && (
                   <>
                     <button className="why-btn" onClick={() => setWhy((w) => !w)} aria-expanded={why}>
                       <Icon name="help" size={14} /> Why this route?
@@ -160,6 +158,14 @@ export function SearchOverlay({
                 )}
                 {selected !== target && onPath && <p className="route-path"><Icon name="route" size={15} /> Can introduce you to {first(PEOPLE_BY_ID[target].name)}</p>}
                 {selected !== target && !onPath && selected !== JOHN_ID && <p className="route-path"><Icon name="users" size={15} /> {sharedPipelines(JOHN_ID, selected!).map(pipeLabel).slice(0, 2).join(', ') || 'In your wider network'}</p>}
+                {ENTERPRISE && selected === target && found && route && routes.length > 1 && (
+                  <>
+                    <button className="alt-btn fade-up" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
+                      <Icon name="arrow" size={13} /> View other routes ({routes.length - 1})
+                    </button>
+                    {altOpen && <AltRoutes routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={switchRoute} />}
+                  </>
+                )}
                 {selected === target && found && route && (
                   <div className="cta-block fade-up">
                     {latest && <IntroStatusCard id={latest.id} compact />}

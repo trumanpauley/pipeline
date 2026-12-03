@@ -680,70 +680,18 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
 .rel p { margin: 6px 0 0; }
 .rel-meta { color: var(--text-3); }
 
-/* ───────── Enterprise: network map ───────── */
 .pf-role { margin: 2px 0 0; color: var(--text-3); font-size: 13.5px; letter-spacing: 0.01em; }
-.graph.is-ent { flex: none; aspect-ratio: 1000 / 560; min-height: 0; height: auto; }
-.graph-svg.is-ent { position: absolute; inset: 0; width: 100%; height: 100%; }
-.search-graph:has(.graph.is-ent) { overflow-y: auto; align-self: start; max-height: calc(100dvh - 96px); }
-.eg-clabel { fill: var(--text-3); letter-spacing: 0.07em; text-transform: uppercase; font-weight: 600; opacity: 0.7; pointer-events: none; }
-.eg-cluster { animation: fade 0.9s ease var(--d, 0ms) both; }
-.eg-edge { stroke: rgba(255, 255, 255, 0.075); stroke-width: 1; animation: fade 0.8s ease var(--d, 0ms) both; }
-.eg-dot { stroke: var(--bg); stroke-width: 1.5; }
-.eg-node.is-bg .eg-dot { opacity: 0.62; }
-.eg-node.is-named { cursor: pointer; outline: none; }
-.eg-node.is-named:hover .eg-dot, .eg-node.is-named:focus-visible .eg-dot { stroke: #fff; }
-.eg-node.is-on .eg-dot { opacity: 1; stroke: rgba(160, 190, 255, 0.55); stroke-width: 2; transition: stroke 0.5s ease; }
-.eg-node.is-active .eg-dot { stroke: #bcd5ff; }
-.eg-dot.is-flash { animation: egFlash 0.7s ease calc(var(--f, 0ms)) both; }
-@keyframes egFlash { 0% { filter: none; } 35% { filter: brightness(2.1) drop-shadow(0 0 5px rgba(94, 168, 255, 0.9)); } 100% { filter: none; } }
-.eg-init { fill: #fff; font-weight: 640; pointer-events: none; }
-.eg-label { fill: var(--text-2); font-weight: 560; pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; transition: fill 0.4s ease; }
-.eg-label.is-lit { fill: #fff; }
-.eg-pop { transform-box: fill-box; transform-origin: center; animation: gPop 0.55s var(--ease) var(--d, 0ms) both; }
-.eg-halo { fill: none; stroke: #5ea8ff; stroke-width: 1.4; transform-box: fill-box; transform-origin: center; opacity: 0; animation: gHalo 2.4s ease-out calc(var(--d, 0ms) + 400ms) infinite; pointer-events: none; }
-.eg-sel { fill: none; stroke: #fff; stroke-width: 1.5; opacity: 0.85; }
-.eg-ring { fill: none; stroke: #5ea8ff; stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: egRing var(--t, 1300ms) cubic-bezier(0.2, 0.6, 0.3, 1) var(--d, 0ms) both; pointer-events: none; }
-@keyframes egRing { 0% { opacity: 0.85; transform: scale(0.6); } 100% { opacity: 0; transform: scale(60); } }
-.eg-alt { fill: none; stroke: rgba(142, 164, 245, 0.34); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: gDraw var(--t, 520ms) var(--ease) var(--d, 0ms) forwards; pointer-events: none; }
-.eg-route.is-active .eg-alt { stroke: rgba(142, 164, 245, 0.5); }
-.eg-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
-.eg-main, .eg-glow { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 0.9s var(--ease), opacity 0.45s ease; pointer-events: none; }
-.eg-main { stroke: url(#eg-grad); stroke-width: 3.2; }
-.eg-glow { stroke: #2f7bff; stroke-width: 11; filter: blur(6px); }
-.eg-lit.is-on .eg-main { stroke-dashoffset: 0; opacity: 1; }
-.eg-lit.is-on .eg-glow { stroke-dashoffset: 0; opacity: 0.55; }
-.eg-pulse { fill: #fff; filter: drop-shadow(0 0 6px #5ea8ff); pointer-events: none; }
-.eg-pill { pointer-events: none; animation: fade 0.5s ease both; }
-.eg-pill rect { fill: rgba(11, 14, 22, 0.94); stroke: rgba(94, 168, 255, 0.55); stroke-width: 1; }
-.eg-pill text { fill: #cfe0ff; font-weight: 560; }
-@media (prefers-reduced-motion: reduce) { .eg-alt, .eg-cluster, .eg-edge, .eg-pop, .eg-halo, .eg-ring { animation: none; stroke-dashoffset: 0; opacity: 1; } .eg-ring { display: none; } .eg-main, .eg-glow { transition: none; } .eg-dot.is-flash { animation: none; } }
 
-/* ───────── Enterprise: route comparison panel ───────── */
-.rp { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
-.rp-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); animation: fadeUp 0.45s ease both; transition: border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease; overflow: hidden; }
-.rp-card.is-on { border-color: rgba(61, 139, 255, 0.7); background: linear-gradient(180deg, rgba(61, 139, 255, 0.09), var(--surface) 70%); box-shadow: 0 0 0 1px rgba(61, 139, 255, 0.25), 0 0 26px rgba(61, 139, 255, 0.14); }
-.rp-main { appearance: none; width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px 8px; cursor: pointer; }
-.rp-main:focus-visible, .rp-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.rp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.rp-badge { font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); display: inline-flex; align-items: center; gap: 5px; }
-.rp-badge.is-best { color: #cfe0ff; background: rgba(61, 139, 255, 0.18); padding: 4px 9px; border-radius: 999px; }
-.rp-meta { display: inline-flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-2); }
-.rp-price { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: 14px; }
-.rp-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
-.rp-step { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; color: var(--text); }
-.rp-step > svg { color: var(--bolt); }
-.rp-strength { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); }
-.rp-bars { display: inline-flex; gap: 3px; }
-.rp-bars i { width: 16px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-.rp-bars i.on { background: var(--bolt); box-shadow: 0 0 6px var(--bolt-glow); }
-.rp-line { font-size: 13px; color: var(--text-2); line-height: 1.4; }
-.rp-note { font-size: 12.5px; color: var(--text-3); line-height: 1.45; }
-.rp-note.is-best { color: #b9d3ff; }
-.rp-more { appearance: none; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text-3); font: inherit; font-size: 12.5px; font-weight: 560; padding: 8px 14px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 6px; }
-.rp-more:hover { color: var(--text); }
-.rp-more[aria-expanded="true"] svg { transform: rotate(90deg); }
-.rp-detail { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.rp-people { display: flex; flex-wrap: wrap; gap: 6px; }
-@media (max-width: 560px) { .rp-meta { gap: 8px; font-size: 12px; } .rp-main { padding: 11px 12px 8px; } }
-/* Keep the map in view while the route list scrolls beneath it. */
-.graph.is-ent { position: sticky; top: 0; z-index: 4; background: var(--surface); border-bottom: 1px solid var(--line); }
+/* ───────── Enterprise: other routes ───────── */
+.alt-btn { appearance: none; align-self: flex-start; background: none; border: 0; color: var(--text-3); font: inherit; font-size: 13px; font-weight: 560; padding: 6px 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.alt-btn:hover { color: var(--text); }
+.alt-btn svg { transition: transform 0.25s ease; }
+.alt-btn[aria-expanded="true"] svg { transform: rotate(90deg); }
+.alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; animation: fadeUp 0.3s ease both; }
+.alt { appearance: none; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+.alt:hover, .alt:focus-visible { border-color: rgba(61, 139, 255, 0.6); background: var(--surface-2); outline: none; }
+.alt-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; font-weight: 600; }
+.alt-p { display: inline-flex; align-items: center; gap: 7px; }
+.alt-meta { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-2); }
+.alt-best { font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #cfe0ff; background: rgba(61, 139, 255, 0.18); padding: 2px 8px; border-radius: 999px; margin-left: auto; }
+.search-graph.is-fading .graph-svg { opacity: 0; transition: opacity 0.26s ease; }
