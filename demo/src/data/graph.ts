@@ -1,4 +1,5 @@
 import { INTRO_HISTORY, simulatedComfort, type Ratings } from './comfort';
+import { SEEDS, lifetimeOf } from './ledger';
 import { JOHN_ID, PEOPLE_BY_ID } from './people';
 import { ENTERPRISE } from '../lib/mode';
 import { ENT_ROUTES, ENT_TIES, ENT_RELATIONSHIPS, ENTERPRISE_INTRO_PRICE, SCRIPTED_TARGET } from './enterprise';
@@ -168,18 +169,21 @@ export function hopStrength(a: string, b: string): number {
 }
 
 /**
- * Enterprise recommendation score: relationship strength (weakest link counts most), relevance to the objective,
- * and a small cost for every extra intermediary, so the shortest route is not automatically the best.
+ * Enterprise ranking: relationship strength across the whole path comes first; the intermediaries' lifetime Karma earned
+ * (their history of helping others) is a smaller extra signal, so it decides between routes of similar strength.
+ * Uses the opening ledger, so the order is the same on every run.
  */
-export function scoreEnterpriseRoute(path: string[], relevance: number): number {
+export function scoreEnterpriseRoute(path: string[]): number {
   const s = path.slice(1).map((id, i) => hopStrength(path[i], id));
-  const min = Math.min(...s), mean = s.reduce((a, b) => a + b, 0) / s.length;
-  return 0.4 * (min / 5) + 0.2 * (mean / 5) + 0.3 * relevance - 0.1 * (path.length - 3);
+  const mean = s.reduce((a, b) => a + b, 0) / s.length;
+  const mids = path.slice(1, -1);
+  const karma = mids.length ? mids.reduce((t, id) => t + lifetimeOf(SEEDS.institution, id), 0) / mids.length : 0;
+  return mean / 5 + 0.1 * Math.min(1, karma / 400);
 }
 
 /** The three scripted, trusted paths to the Meridian CFO, best first. Deterministic. */
 export function enterpriseRoutes(): Route[] {
-  return ENT_ROUTES.map((r) => ({ path: r.path, score: scoreEnterpriseRoute(r.path, r.relevance) })).sort((a, b) => b.score - a.score);
+  return ENT_ROUTES.map((path) => ({ path, score: scoreEnterpriseRoute(path) })).sort((a, b) => b.score - a.score);
 }
 
 /** Karma price of a route in the enterprise demo (per intermediary). */
