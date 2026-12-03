@@ -146,7 +146,7 @@ function scorePath(path: string[], ratings: Ratings): number {
  */
 export function routesTo(target: string, ratings: Ratings = {}): Route[] {
   if (target === JOHN_ID) return [];
-  if (ENTERPRISE && target === SCRIPTED_TARGET) return enterpriseRoutes();
+  if (ENTERPRISE && target === SCRIPTED_TARGET) return enterpriseRoutes(ratings);
   const paths: string[][] = [];
   if (tie(JOHN_ID, target) > 0) paths.push([JOHN_ID, target]);
   for (const mid of adj[JOHN_ID]?.keys() ?? []) {
@@ -168,22 +168,31 @@ export function hopStrength(a: string, b: string): number {
   return (ENT_RELATIONSHIPS[`${a}|${b}`] ?? ENT_RELATIONSHIPS[`${b}|${a}`])?.strength ?? tie(a, b);
 }
 
+/** What Morgan is assumed to feel about an intermediary he has not rated yet (0–100). Deliberately neutral. */
+const UNRATED_COMFORT = 44;
+
 /**
- * Enterprise ranking: relationship strength across the whole path comes first; the intermediaries' lifetime Karma earned
- * (their history of helping others) is a smaller extra signal, so it decides between routes of similar strength.
- * Uses the opening ledger, so the order is the same on every run.
+ * Enterprise ranking: a light, deterministic score with three separate inputs.
+ *   • Personal comfort: Morgan's own private rating of the first intermediary (his answer, never shared).
+ *   • Relationship strength: the intermediary's tie to the target and the strength across the whole path.
+ *   • Contribution history: the intermediaries' lifetime Karma earned, from the opening ledger only.
+ * Comfort and lifetime Karma never touch each other: rating someone changes this score, not their Karma.
+ * Each extra intermediary costs a little. Same inputs, same order, every time.
  */
-export function scoreEnterpriseRoute(path: string[]): number {
+export function scoreEnterpriseRoute(path: string[], ratings: Ratings = {}): number {
   const s = path.slice(1).map((id, i) => hopStrength(path[i], id));
   const mean = s.reduce((a, b) => a + b, 0) / s.length;
   const mids = path.slice(1, -1);
+  const toTarget = s[s.length - 1];
+  const r = mids.length ? ratings[mids[0]] : undefined;
+  const comfort = r?.kind === 'rated' ? r.value : r?.kind === 'unknown' ? 5 : UNRATED_COMFORT;
   const karma = mids.length ? mids.reduce((t, id) => t + lifetimeOf(SEEDS.institution, id), 0) / mids.length : 0;
-  return mean / 5 + 0.1 * Math.min(1, karma / 400);
+  return 0.4 * (comfort / 100) + 0.25 * ((toTarget + mean) / 2 / 5) + 0.1 * Math.min(1, karma / 400) - 0.08 * Math.max(0, mids.length - 1);
 }
 
 /** The three scripted, trusted paths to the Meridian CFO, best first. Deterministic. */
-export function enterpriseRoutes(): Route[] {
-  return ENT_ROUTES.map((path) => ({ path, score: scoreEnterpriseRoute(path) })).sort((a, b) => b.score - a.score);
+export function enterpriseRoutes(ratings: Ratings = {}): Route[] {
+  return ENT_ROUTES.map((path) => ({ path, score: scoreEnterpriseRoute(path, ratings) })).sort((a, b) => b.score - a.score);
 }
 
 /** Karma price of a route in the enterprise demo (per intermediary). */
