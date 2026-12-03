@@ -71,6 +71,8 @@ export type IconName = keyof typeof ICONS;
 /** Lucide icons, drawn at one consistent weight across the app. */
 export function Icon({ name, size = 20, stroke = 1.7 }: { name: IconName; size?: number; stroke?: number }) {
   const C = ICONS[name];
+  // The lightning bolt is Karma's currency symbol: always solid electric blue with a soft glow (see `.bolt`).
+  if (name === 'zap') return <C className="bolt" size={size} strokeWidth={1.4} fill="currentColor" aria-hidden="true" />;
   return <C size={size} strokeWidth={stroke} aria-hidden="true" />;
 }
 

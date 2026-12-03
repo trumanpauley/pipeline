@@ -15,10 +15,11 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 export function KarmaStat({ person }: { person: string }) {
   const { transfers } = useStore();
   const lifetime = lifetimeOf(transfers, person);
-  const { shown, rising } = useAnimatedNumber(lifetime);
+  // Opening a profile: the bolt pulses once and the number counts up from zero, all in under a second.
+  const { shown, rising } = useAnimatedNumber(lifetime, 650, 0);
   return (
     <p className={`ks ${rising ? 'is-rising' : ''}`}>
-      <Icon name="zap" size={17} stroke={2} />
+      <Icon name="zap" size={18} />
       <b className="ks-num" aria-label={`${fmt(lifetime)} karma earned`}>{fmt(shown)}</b>
       <span className="ks-label">karma earned</span>
       <InfoTip id="lifetime" />
