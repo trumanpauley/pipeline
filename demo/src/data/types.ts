@@ -37,6 +37,8 @@ export interface Pipeline {
   description: string;
   /** Gradient hues for the card. */
   hue: [number, number];
+  /** Displayed member count, when the community is larger than the people modelled in the demo. */
+  members?: number;
   /** John's own pipelines are `mine`; the rest can be discovered. */
   mine: boolean;
 }

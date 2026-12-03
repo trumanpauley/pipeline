@@ -253,7 +253,7 @@ export function NetworkGraph({
                   {n.role === 'target' && <circle r={n.r + 9} className="g-halo" />}
                   {isSel && <circle r={n.r + 5} className="g-ring" />}
                   <circle r={n.r} className="g-dot" style={{ fill: `hsl(${p.hue} 52% ${n.role === 'bg' ? 34 : 40}%)` }} />
-                  {n.r >= 14 && <text className="g-init" dy="0.35em" textAnchor="middle" fontSize={n.r * 0.78}>{n.id === JOHN_ID ? 'JH' : p.name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ').map((s) => s[0]).slice(0, 2).join('')}</text>}
+                  {n.r >= 14 && <text className="g-init" dy="0.35em" textAnchor="middle" fontSize={n.r * 0.78}>{p.name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ').map((s) => s[0]).slice(0, 2).join('')}</text>}
                   {showLabel && (g.portrait
                     ? (n.x > size.w * 0.62
                       ? <text className="g-label" x={-(n.r + 8)} dy="0.35em" textAnchor="end">{label}</text>

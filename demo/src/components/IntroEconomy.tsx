@@ -61,7 +61,7 @@ export function IntroStatusCard({ id, compact = false }: { id: string; compact?:
 
   const states = {
     pending: { icon: 'hourglass' as const, tone: 'pending', title: isMsg ? 'Message sent' : ENTERPRISE ? 'Waiting for ' + helpers : 'Introduction pending',
-      body: ENTERPRISE ? `${request.price} Karma is reserved from ${ECONOMY.sponsor}’s allocation until ${helpers} responds.` : isMsg
+      body: ENTERPRISE ? `${request.price} Karma is reserved from ${ECONOMY.sponsor}’s allocation until ${helpers} ${via.length > 1 ? 'respond' : 'responds'}.` : isMsg
         ? (request.covered ? `Waiting for a reply from ${t}. ${cover}.` : `${request.price} karma is reserved until ${t} replies.`)
         : (request.covered ? `${helpers} was notified. ${cover}.` : `${request.price} karma is reserved until the introduction is completed. ${helpers} was notified.`) },
     completed: { icon: 'check' as const, tone: 'done', title: isMsg ? 'Conversation started' : 'Introduction made',
@@ -100,8 +100,8 @@ export function IntroStatusCard({ id, compact = false }: { id: string; compact?:
             </>
           ) : (
             <>
-              <button className="mini good" onClick={() => resolveIntro(request.id, 'completed')}><Icon name="check" size={13} /> {ENTERPRISE ? `${helpers} accepts` : 'Completed'}</button>
-              <button className="mini" onClick={() => resolveIntro(request.id, 'declined')}><Icon name="refund" size={13} /> {ENTERPRISE ? `${helpers} declines` : 'Declined'}</button>
+              <button className="mini good" onClick={() => resolveIntro(request.id, 'completed')}><Icon name="check" size={13} /> {ENTERPRISE ? `${helpers} ${via.length > 1 ? 'accept' : 'accepts'}` : 'Completed'}</button>
+              <button className="mini" onClick={() => resolveIntro(request.id, 'declined')}><Icon name="refund" size={13} /> {ENTERPRISE ? `${helpers} ${via.length > 1 ? 'decline' : 'declines'}` : 'Declined'}</button>
               {!ENTERPRISE && <button className="mini" onClick={() => resolveIntro(request.id, 'expired')}><Icon name="clock" size={13} /> Expires</button>}
             </>
           )}

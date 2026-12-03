@@ -45,6 +45,9 @@ export const PIPELINES: Pipeline[] = ENTERPRISE ? ENT_PIPELINES : UNI_PIPELINES;
 
 export const PIPELINES_BY_ID = Object.fromEntries(PIPELINES.map((p) => [p.id, p]));
 
+/** The member count shown for a Pipeline. */
+export const memberCount = (p: Pipeline): number => p.members ?? membersOf(p.id).length;
+
 export function membersOf(pipelineId: string) {
   return PEOPLE.filter((p) => p.pipelines.includes(pipelineId));
 }

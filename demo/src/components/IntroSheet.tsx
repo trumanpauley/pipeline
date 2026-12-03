@@ -13,7 +13,10 @@ import { firstName } from './NetworkGraph';
 
 const introDraft = (target: string, via: string[]) => {
   const t = PEOPLE_BY_ID[target];
-  if (ENTERPRISE) return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I know you worked with ${firstName(t.name)} at ${t.org}. We are talking with ${t.org} about securing their third-party environment. Would you be open to a short introduction? No pressure either way. Thank you!`;
+  if (ENTERPRISE) {
+    const next = via[1] ? firstName(PEOPLE_BY_ID[via[1]].name) : firstName(t.name);
+    return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I am hoping to reach ${t.name}, ${t.title} at ${t.org}, about how Northgate’s planning and forecasting platform could help his team. I believe you can connect me through ${next}. Would you be open to an introduction? No pressure either way. Thank you!`;
+  }
   return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I would love to meet ${firstName(t.name)}. Would you be open to introducing us? I am interested in ${t.interests[0]?.toLowerCase()}. Thank you!`;
 };
 export const messageDraft = (target: string) => {
@@ -67,7 +70,7 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
             )}
             <p className="muted">{isMsg
               ? `Start a new conversation with ${t.name}, ${subtitle(t)}. Only this first message costs karma.`
-              : ENTERPRISE ? `${PEOPLE_BY_ID[via[0]].name} (${PEOPLE_BY_ID[via[0]].title}) worked with ${t.name}. They can accept or decline the introduction.`
+              : ENTERPRISE ? `${via.map((v) => PEOPLE_BY_ID[v].name).join(' and ')} can introduce you to ${t.name}, ${subtitle(t)}. ${via.length > 1 ? 'Each of them' : 'They'} can accept or decline.`
               : `${PEOPLE_BY_ID[via[0]].name} can introduce you to ${t.name}, ${subtitle(t)}.`}</p>
           </div>
           <textarea className="input textarea" rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" />
@@ -87,7 +90,7 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
             <div className="reserve-card">
               <span className="eyebrow">{ECONOMY.sponsor} Karma allocation</span>
               <p className="reserve-num"><b>{allocShown.toLocaleString('en-US')}</b><span className="e-gain reserve-chip">{price} reserved</span></p>
-              <p className="fine">Held until {PEOPLE_BY_ID[via[0]].name.split(' ')[0]} responds, and returned in full if the introduction falls through.</p>
+              <p className="fine">Held until {via.map((v) => PEOPLE_BY_ID[v].name.split(' ')[0]).join(' and ')} {via.length > 1 ? 'respond' : 'responds'}, and returned in full if the introduction falls through.</p>
             </div>
           ) : membership === 'institution' ? (
             <p className="muted">Covered by {ECONOMY.sponsor}. Your own karma is untouched.</p>

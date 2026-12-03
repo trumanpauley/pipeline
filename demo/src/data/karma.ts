@@ -78,7 +78,7 @@ const UNI_STARTING_LOG: { label: string; pipeline: string; points: number }[] = 
 
 export const STARTING_LOG: { label: string; pipeline: string; points: number }[] = ENTERPRISE
   ? [
-      { label: 'Answered a question about enterprise security reviews', pipeline: 'mycompany', points: 10 },
+      { label: 'Answered a question about customer procurement reviews', pipeline: 'ngtech', points: 10 },
       { label: 'Introduced two partners', pipeline: 'partners', points: 25 },
       { label: 'Helpful answer on channel strategy', pipeline: 'gtm', points: 10 },
     ]

@@ -1,7 +1,7 @@
 import { INTRO_HISTORY, simulatedComfort, type Ratings } from './comfort';
 import { JOHN_ID, PEOPLE_BY_ID } from './people';
 import { ENTERPRISE } from '../lib/mode';
-import { ENT_TIES } from './enterprise';
+import { ENT_ROUTES, ENT_TIES, ENT_RELATIONSHIPS, ENTERPRISE_INTRO_PRICE, SCRIPTED_TARGET } from './enterprise';
 
 /**
  * Person-to-person ties (strength 1–5). John's own ties come from each person's
@@ -145,6 +145,7 @@ function scorePath(path: string[], ratings: Ratings): number {
  */
 export function routesTo(target: string, ratings: Ratings = {}): Route[] {
   if (target === JOHN_ID) return [];
+  if (ENTERPRISE && target === SCRIPTED_TARGET) return enterpriseRoutes();
   const paths: string[][] = [];
   if (tie(JOHN_ID, target) > 0) paths.push([JOHN_ID, target]);
   for (const mid of adj[JOHN_ID]?.keys() ?? []) {
@@ -159,3 +160,27 @@ export function routesTo(target: string, ratings: Ratings = {}): Route[] {
   }
   return paths.map((path) => ({ path, score: scorePath(path, ratings) })).sort((x, y) => y.score - x.score);
 }
+
+
+/** Strength (1–5) of one hop of an enterprise route. */
+export function hopStrength(a: string, b: string): number {
+  return (ENT_RELATIONSHIPS[`${a}|${b}`] ?? ENT_RELATIONSHIPS[`${b}|${a}`])?.strength ?? tie(a, b);
+}
+
+/**
+ * Enterprise recommendation score: relationship strength (weakest link counts most), relevance to the objective,
+ * and a small cost for every extra intermediary, so the shortest route is not automatically the best.
+ */
+export function scoreEnterpriseRoute(path: string[], relevance: number): number {
+  const s = path.slice(1).map((id, i) => hopStrength(path[i], id));
+  const min = Math.min(...s), mean = s.reduce((a, b) => a + b, 0) / s.length;
+  return 0.4 * (min / 5) + 0.2 * (mean / 5) + 0.3 * relevance - 0.1 * (path.length - 3);
+}
+
+/** The three scripted, trusted paths to the Meridian CFO, best first. Deterministic. */
+export function enterpriseRoutes(): Route[] {
+  return ENT_ROUTES.map((r) => ({ path: r.path, score: scoreEnterpriseRoute(r.path, r.relevance) })).sort((a, b) => b.score - a.score);
+}
+
+/** Karma price of a route in the enterprise demo (per intermediary). */
+export const enterprisePrice = (path: string[]) => ENTERPRISE_INTRO_PRICE * Math.max(1, path.length - 2);
