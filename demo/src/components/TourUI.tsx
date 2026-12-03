@@ -1,3 +1,4 @@
+import { ENTERPRISE } from '../lib/mode';
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -153,29 +154,34 @@ export function DemoMenu() {
       {inspect && <FundingInspector onClose={() => setInspect(false)} />}
       {open && (
         <div className="demo-pop" role="menu">
-          <button role="menuitem" onClick={() => { setOpen(false); tour.start(0); }}>
-            <Icon name="play" size={16} /> {tour.active ? 'Restart guided tour' : 'Start guided tour'}
-          </button>
-          <div className="demo-sec" role="group" aria-label="Membership">
-            <span className="demo-sec-h">Membership</span>
-            <MembershipSwitch label={false} />
-
-          </div>
+          {!ENTERPRISE && (
+            <button role="menuitem" onClick={() => { setOpen(false); tour.start(0); }}>
+              <Icon name="play" size={16} /> {tour.active ? 'Restart guided tour' : 'Start guided tour'}
+            </button>
+          )}
+          {!ENTERPRISE && (
+            <div className="demo-sec" role="group" aria-label="Membership">
+              <span className="demo-sec-h">Membership</span>
+              <MembershipSwitch label={false} />
+            </div>
+          )}
           {pending.length > 0 && (
             <div className="demo-sec" role="group" aria-label="Pending introductions">
               <span className="demo-sec-h">Pending introductions</span>
               {pending.map((r) => (
                 <div key={r.id} className="demo-pend">
                   <span>{PEOPLE_BY_ID[r.target].name.split(' ')[0]} · {r.covered ? 'covered' : `${r.price} reserved`}</span>
-                  <button className="mini good" onClick={() => { setOpen(false); resolveIntro(r.id, 'completed'); }}>Completed</button>
-                  <button className="mini" onClick={() => { setOpen(false); resolveIntro(r.id, 'declined'); }}>Falls through</button>
+                  <button className="mini good" onClick={() => { setOpen(false); resolveIntro(r.id, 'completed'); }}>{ENTERPRISE ? 'Accepts' : 'Completed'}</button>
+                  <button className="mini" onClick={() => { setOpen(false); resolveIntro(r.id, 'declined'); }}>{ENTERPRISE ? 'Declines' : 'Falls through'}</button>
                 </div>
               ))}
             </div>
           )}
-          <button role="menuitem" onClick={() => { setOpen(false); setInspect(true); }}>
-            <Icon name="school" size={16} /> How funding works
-          </button>
+          {!ENTERPRISE && (
+            <button role="menuitem" onClick={() => { setOpen(false); setInspect(true); }}>
+              <Icon name="school" size={16} /> How funding works
+            </button>
+          )}
           <button role="menuitem" onClick={() => setHintsOn(!hintsOn)}>
             <Icon name={hintsOn ? 'eyeoff' : 'eye'} size={16} /> {hintsOn ? 'Hide hints' : 'Show hints'}
           </button>

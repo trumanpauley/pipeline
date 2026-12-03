@@ -1,3 +1,4 @@
+import { ENTERPRISE } from '../lib/mode';
 import { useEffect } from 'react';
 import { BASE_PIPELINE_KARMA, KARMA_VALUES, rankOf } from '../data/karma';
 import { PEOPLE_BY_ID } from '../data/people';
@@ -13,10 +14,12 @@ import { ECONOMY } from '../data/economy';
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function KarmaSheet({ onClose }: { onClose: () => void }) {
-  const { availableKarma, reservedKarma, lifetimeKarma, pipelineKarma, joined, log, received, requests, ledger, membership } = useStore();
+  const { institution, availableKarma: personalKarma, reservedKarma: personalReserved, lifetimeKarma, pipelineKarma, joined, log, received, requests, ledger, membership } = useStore();
   const tour = useTour();
   useEffect(() => { tour.emit('karmaOpened'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  const availableKarma = ENTERPRISE ? institution.available : personalKarma;
+  const reservedKarma = ENTERPRISE ? institution.held : personalReserved;
   const order = Object.entries(pipelineKarma).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const max = order[0]?.[1] || 1;
   const mine = (id: string) => log.filter((l) => l.pipeline === id && l.fresh).reduce((s, l) => s + l.points, 0);
@@ -27,9 +30,9 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
         <span className="karma-orb"><Icon name="zap" size={22} /></span>
         <div className="karma-pair">
           <div>
-            <p className="eyebrow">Karma balance <InfoTip id="balance" /></p>
+            <p className="eyebrow">{ENTERPRISE ? `${ECONOMY.sponsor} Karma allocation` : 'Karma balance'} {!ENTERPRISE && <InfoTip id="balance" />}</p>
             <p className="karma-big">{fmt(availableKarma)}</p>
-            <p className="fine karma-held"><Icon name="lock" size={12} /> Private{reservedKarma > 0 ? ` · ${reservedKarma} reserved` : ''}</p>
+            <p className="fine karma-held"><Icon name="lock" size={12} /> {ENTERPRISE ? 'Company-funded' : 'Private'}{reservedKarma > 0 ? ` · ${reservedKarma} reserved` : ''}</p>
           </div>
           <div>
             <p className="eyebrow">Lifetime earned <InfoTip id="lifetime" /></p>
@@ -38,10 +41,10 @@ export function KarmaSheet({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-      {membership === 'institution' && (
+      {membership === 'institution' && !ENTERPRISE && (
         <p className="covered-line"><Icon name="school" size={15} /> Covered by {ECONOMY.sponsor} <InfoTip id="funding" /></p>
       )}
-      <p className="muted karma-line">Searching your network is free. Asking for an introduction costs karma, refunded if it falls through. Your lifetime karma earned never goes down when you spend.</p>
+      <p className="muted karma-line">{ENTERPRISE ? `Searching your network is free. Introductions are paid from ${ECONOMY.sponsor}’s Karma allocation and returned if they fall through. Your lifetime Karma earned is yours: it is never spent and is separate from the company allocation.` : 'Searching your network is free. Asking for an introduction costs karma, refunded if it falls through. Your lifetime karma earned never goes down when you spend.'}</p>
 
       <details className="how" open>
         <summary>How karma works</summary>

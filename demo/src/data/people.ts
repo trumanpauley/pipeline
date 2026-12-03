@@ -1,4 +1,6 @@
 import type { Experience, Help, Person, PersonKind } from './types';
+import { ENTERPRISE } from '../lib/mode';
+import { ENT_PEOPLE } from './enterprise';
 
 /**
  * Every person here is FICTIONAL. Names, employers and histories are invented for
@@ -184,11 +186,13 @@ const rows: Row[] = [
     [x('SpaceX', 'Mission Systems Engineer', '2022–present')], ['college', 'spacex'], ['Crewed flight', 'Sailing'], 0, 'high', 'Hawthorne, CA', 200],
 ];
 
-export const PEOPLE: Person[] = rows.map(
+const UNI_PEOPLE: Person[] = rows.map(
   ([id, name, title, org, education, gradYear, kind, experience, pipelines, interests, bond, help, location, hue]) => ({
     id, name, title, org, education, gradYear, kind, experience, pipelines, interests, bond, help, location, hue,
   }),
 );
+
+export const PEOPLE: Person[] = ENTERPRISE ? ENT_PEOPLE : UNI_PEOPLE;
 
 export const PEOPLE_BY_ID: Record<string, Person> = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
 export const JOHN = PEOPLE_BY_ID[JOHN_ID];

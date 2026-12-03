@@ -1,6 +1,11 @@
 import { KARMA_VALUES, BASE_PIPELINE_KARMA } from './karma';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID } from './people';
 import type { Person } from './types';
+import { ENTERPRISE } from '../lib/mode';
+import { COMPANY, ENT_INTRO_TARGETS } from './enterprise';
+
+/** The id of whoever sponsors the protagonist's networking: Harvard in the university demo, the employer in the enterprise demo. */
+export const SPONSOR_ID = ENTERPRISE ? COMPANY.id : 'harvard';
 
 /**
  * The simulated karma ledger. Everything the demo shows about karma is DERIVED from this list of
@@ -43,11 +48,13 @@ export interface Transfer {
 }
 
 /** Hand-set intro counts per person, kept from the original demo; the seeded history reproduces them exactly. */
-const INTRO_TARGETS: Record<string, number> = {
+const UNI_INTRO_TARGETS: Record<string, number> = {
   natalie: 7, marcus: 6, lauren: 6, victor: 5, jamal: 5, jake: 5, diane: 5, hannah: 4, priya: 4, amara: 4, julia: 4,
   ryan: 3, greg: 3, sam: 3, emily: 3, wes: 3, raj: 3, olivia: 2, kevin: 2, tyler: 2, grace: 2, alexei: 2,
   ivy: 1, samir: 1, daniel: 1,
 };
+
+const INTRO_TARGETS = ENTERPRISE ? ENT_INTRO_TARGETS : UNI_INTRO_TARGETS;
 
 const hash01 = (s: string) => {
   let x = 2166136261;
@@ -58,10 +65,11 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /** Undergraduates and recent graduates are funded by their institution; everyone else pays with their own karma. */
 export const institutionOf = (p: Person): string | null =>
+  ENTERPRISE ? (p.org === 'Northgate Security' ? COMPANY.id : null) :
   p.kind === 'undergrad' || p.kind === 'recent-grad' ? (p.org.toLowerCase().includes('harvard') ? 'harvard' : slug(p.org)) : null;
 
 export function fundingOf(person: string, membership: Membership = 'institution'): Funding {
-  if (person === JOHN_ID) return membership === 'independent' ? { kind: 'personal', person } : { kind: 'institution', id: 'harvard' };
+  if (person === JOHN_ID) return membership === 'independent' ? { kind: 'personal', person } : { kind: 'institution', id: SPONSOR_ID };
   const inst = institutionOf(PEOPLE_BY_ID[person]);
   return inst ? { kind: 'institution', id: inst } : { kind: 'personal', person };
 }
@@ -77,6 +85,16 @@ function johnSeed(membership: Membership): Transfer[] {
   const f = (person: string) => fundingOf(person, membership);
   const t = (id: string, type: Exclude<HelpType, 'archive'>, helper: string, receivers: string[], pipeline: string, note: string, funding: Funding): Transfer =>
     ({ id, type, helper, receivers, pipeline, value: VALUE[type], funding, note, fresh: false });
+  if (ENTERPRISE) {
+    return [
+      t('seed-john-1', 'answer', JOHN_ID, ['tara'], 'mycompany', 'Answered a question about enterprise security reviews', f('tara')),
+      t('seed-john-2', 'intro', JOHN_ID, ['dana', 'victor'], 'partners', 'Introduced two partners', f('dana')),
+      t('seed-john-3', 'answer', JOHN_ID, ['marcus'], 'gtm', 'Helpful answer on channel strategy', f('marcus')),
+      t('seed-john-4', 'referral', JOHN_ID, ['ben'], 'former', 'Referred a former colleague to a new role', f('ben')),
+      t('seed-john-r1', 'intro', 'grace', [JOHN_ID], 'former', 'Introduction to Naomi Shah', f(JOHN_ID)),
+      t('seed-john-r2', 'intro', 'victor', [JOHN_ID], 'partners', 'Introduction to Anita Rao', f(JOHN_ID)),
+    ];
+  }
   return [
     t('seed-john-1', 'answer', JOHN_ID, ['mei'], 'intern', 'Answered a question about summer recruiting', f('mei')),
     t('seed-john-2', 'intro', JOHN_ID, ['owen', 'tyler'], 'baseball', 'Introduced two teammates', f('owen')),
@@ -179,7 +197,7 @@ export const institutionPaidOut = (all: Transfer[], id: string): number =>
   all.reduce((s, t) => s + (t.funding.kind === 'institution' && t.funding.id === id ? t.value : 0), 0);
 
 export function fundingLabel(f: Funding, receiver?: string): string {
-  if (f.kind === 'institution') return f.id === 'harvard' ? 'Harvard sponsorship' : 'an institutional sponsorship';
+  if (f.kind === 'institution') return ENTERPRISE ? `${COMPANY.short} allocation` : f.id === 'harvard' ? 'Harvard sponsorship' : 'an institutional sponsorship';
   if (f.kind === 'personal') return f.person === JOHN_ID ? 'your karma balance' : `${PEOPLE_BY_ID[f.person]?.name.split(' ')[0] ?? 'their'}'s own karma`;
   return receiver ? 'earlier activity' : 'earlier community activity';
 }

@@ -1,8 +1,10 @@
+import { ENTERPRISE } from './mode';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ComfortEntry, Ratings } from '../data/comfort';
 import { ECONOMY, heldByInstitution, reservedOf, type IntroMoment, type IntroRequest, type LedgerEntry, type RequestKind } from '../data/economy';
 import {
   balanceOf, fundingOf, institutionPaidOut, lifetimeOf, pipelineTotals, SEEDS, type Funding, type Membership, type Transfer,
+  SPONSOR_ID,
 } from '../data/ledger';
 import { KARMA_VALUES, rankOf, type HelpRequest } from '../data/karma';
 import { JOHN_ID, PEOPLE_BY_ID } from '../data/people';
@@ -97,7 +99,7 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-const MINE = ['baseball', 'dunster', 'college', 'chess', 'es139', 'intern'];
+const MINE = ENTERPRISE ? ['mycompany', 'leadership', 'gtm', 'former', 'college', 'industry', 'partners'] : ['baseball', 'dunster', 'college', 'chess', 'es139', 'intern'];
 
 interface Live { txns: Transfer[]; requests: IntroRequest[]; membership: Membership; seq: number }
 const FRESH: Live = { txns: [], requests: [], membership: ECONOMY.defaultMembership, seq: 0 };
@@ -287,10 +289,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     .map((t) => ({ id: t.id, label: t.note, pipeline: t.pipeline, points: t.value, fresh: t.fresh })), [d]);
   const receivedLog = useMemo<ReceivedLog[]>(() => d.all.filter((t) => t.receivers.includes(JOHN_ID) && t.helper)
     .map((t) => ({ id: t.id, helper: t.helper!, note: t.note, pipeline: t.pipeline, fresh: t.fresh })), [d]);
-  const harvard = ECONOMY.institutions.harvard;
+  const harvard = ECONOMY.institutions[SPONSOR_ID];
   const institution: InstitutionView = {
-    id: 'harvard', name: harvard.name, allocation: harvard.allocation,
-    paidOut: institutionPaidOut(d.all, 'harvard'), held: heldByInstitution(state.requests, 'harvard'), available: d.reserveLeft('harvard'),
+    id: SPONSOR_ID, name: harvard.name, allocation: harvard.allocation,
+    paidOut: institutionPaidOut(d.all, SPONSOR_ID), held: heldByInstitution(state.requests, SPONSOR_ID), available: d.reserveLeft(SPONSOR_ID),
   };
 
   const value: Store = {

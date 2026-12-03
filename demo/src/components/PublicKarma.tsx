@@ -1,3 +1,5 @@
+import { ENTERPRISE } from '../lib/mode';
+import { ECONOMY } from '../data/economy';
 import { contributionsByPipeline, institutionOf, lifetimeOf, membersHelped } from '../data/ledger';
 import { PEOPLE_BY_ID } from '../data/people';
 import { PIPELINES_BY_ID } from '../data/pipelines';
@@ -38,12 +40,12 @@ export function ContributionDetails({ person }: { person: string }) {
   const where = contributionsByPipeline(transfers, person).slice(0, 4);
   const inst = institutionOf(p);
   const sponsored = person !== 'john' || membership === 'institution';
-  const member = !sponsored ? null : inst === 'harvard' ? 'Harvard member' : inst ? 'Institutional member' : null;
+  const member = !sponsored ? null : ENTERPRISE ? (inst ? `${ECONOMY.sponsor} team` : null) : inst === 'harvard' ? 'Harvard member' : inst ? 'Institutional member' : null;
   if (!helped && !where.length) return null;
   return (
     <details className="pk-more">
       <summary>Contributions</summary>
-      <p className="fine"><b>{helped}</b> {helped === 1 ? 'member' : 'members'} helped{member ? ` · ${person === 'john' ? 'Covered by Harvard' : member}` : ''}</p>
+      <p className="fine"><b>{helped}</b> {helped === 1 ? 'member' : 'members'} helped{member ? ` · ${person === 'john' ? (ENTERPRISE ? member : 'Covered by Harvard') : member}` : ''}</p>
       {where.length > 0 && (
         <div className="pk-where">
           {where.map((w) => <span key={w.pipeline} className="chip ghost">{PIPELINES_BY_ID[w.pipeline].name} · {w.count}</span>)}

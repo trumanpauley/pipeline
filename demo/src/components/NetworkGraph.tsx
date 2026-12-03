@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { JOHN_ID, PEOPLE_BY_ID } from '../data/people';
+import { ENTERPRISE } from '../lib/mode';
+import { ENT_SHORT } from '../data/enterprise';
 import { PIPELINES_BY_ID } from '../data/pipelines';
 import { directConnections, neighborsOf, routesTo, sharedPipelines, tie, type Route } from '../data/graph';
 
@@ -14,7 +16,7 @@ export const SHORT_PIPELINE: Record<string, string> = {
   es139: 'ES 139', intern: 'Summer Internship', goldman: 'Goldman Sachs', google: 'Google', spacex: 'SpaceX',
   redbird: 'RedBird', jpm: 'JPMorgan', hfin: 'Harvard Finance', hventure: 'Harvard Venture',
 };
-export const pipeLabel = (id: string) => SHORT_PIPELINE[id] ?? PIPELINES_BY_ID[id]?.name ?? id;
+export const pipeLabel = (id: string) => (ENTERPRISE ? ENT_SHORT[id] : undefined) ?? SHORT_PIPELINE[id] ?? PIPELINES_BY_ID[id]?.name ?? id;
 export const firstName = (name: string) => name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ')[0];
 
 /** The Pipeline that makes each hop possible, preferring a specific one over "Harvard College". */

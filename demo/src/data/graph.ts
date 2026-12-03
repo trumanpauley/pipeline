@@ -1,12 +1,14 @@
 import { INTRO_HISTORY, simulatedComfort, type Ratings } from './comfort';
 import { JOHN_ID, PEOPLE_BY_ID } from './people';
+import { ENTERPRISE } from '../lib/mode';
+import { ENT_TIES } from './enterprise';
 
 /**
  * Person-to-person ties (strength 1–5). John's own ties come from each person's
  * `bond` value; these are the ties between everyone else. Used to compute
  * introduction paths, so every prototype gives the same answer.
  */
-const TIES: [string, string, number][] = [
+const UNI_TIES: [string, string, number][] = [
   // Baseball
   ['ryan', 'marcus', 4], ['ryan', 'greg', 4], ['ryan', 'mike', 3], ['ryan', 'camille', 4], ['ryan', 'natalie', 3],
   ['ryan', 'jamal', 3], ['marcus', 'danny', 4], ['marcus', 'jamal', 4], ['marcus', 'tyler', 4], ['tyler', 'chris', 3],
@@ -40,6 +42,7 @@ const addTie = (a: string, b: string, s: number) => {
   (adj[a] ??= new Map()).set(b, s);
   (adj[b] ??= new Map()).set(a, s);
 };
+const TIES = ENTERPRISE ? ENT_TIES : UNI_TIES;
 TIES.forEach(([a, b, s]) => addTie(a, b, s));
 Object.values(PEOPLE_BY_ID).forEach((p) => {
   if (p.id !== JOHN_ID && p.bond > 0) addTie(JOHN_ID, p.id, p.bond);
