@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
 import { ComfortSheet } from '../../components/ComfortSheet';
+import { ProfileSheet } from './ProfileSheet';
 import { IntroStatusCard, MembershipSwitch, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
 import { ECONOMY, introPrice } from '../../data/economy';
@@ -36,6 +37,12 @@ export function SearchOverlay({
   const [routeIdx, setRouteIdx] = useState(0);
   const [altOpen, setAltOpen] = useState(false);
   const [fading, setFading] = useState(false);
+  // Enterprise: profiles open on top of the search, so the route is still here when you come back.
+  const [viewing, setViewing] = useState<string | null>(null);
+  // The comfort ratings the route list is built from. While a profile or rating sheet covers the map, new ratings wait,
+  // then the route is recalculated in view (fade out, then the discovery animation replays).
+  const [applied, setApplied] = useState(comfort);
+  const [recalc, setRecalc] = useState<string | null>(null);
   const term = q.trim().toLowerCase();
 
   // The tour can open Search with a query already typed out.
@@ -74,16 +81,31 @@ export function SearchOverlay({
   useEffect(() => { setTarget(defaultId); setSelected(defaultId); }, [defaultId]);
   useEffect(() => setWhy(false), [target]);
 
-  const routes = useMemo(() => (target ? routesTo(target, comfort) : []), [target, comfort]);
+  const ratings = ENTERPRISE ? applied : comfort;
+  const routes = useMemo(() => (target ? routesTo(target, ratings) : []), [target, ratings]);
+  const covered = !!viewing || !!rating;
+  useEffect(() => {
+    if (!ENTERPRISE || covered || applied === comfort) return;
+    const before = target ? routesTo(target, applied)[0] : undefined;
+    const after = target ? routesTo(target, comfort)[0] : undefined;
+    const changed = !!before && !!after && before.path.join('>') !== after.path.join('>');
+    setFading(changed);
+    const t = window.setTimeout(() => {
+      setApplied(comfort); setFading(false);
+      setRecalc(changed && after ? `Route recalculated: ${after.path.slice(1, -1).map((m) => PEOPLE_BY_ID[m].name.split(' ')[0]).join(' and ')} is now your strongest match.` : null);
+    }, changed ? 320 : 0);
+    return () => { window.clearTimeout(t); setFading(false); };
+  }, [covered, comfort, applied, target]);
+  useEffect(() => setRecalc(null), [target]);
   useEffect(() => { setRouteIdx(0); setAltOpen(false); }, [target, routes]);
   const route = routes[ENTERPRISE ? Math.min(routeIdx, Math.max(0, routes.length - 1)) : 0];
   // Only the chosen route is drawn and lit: switching routes recalculates the path, like Maps.
   const shown = useMemo(() => (route ? [route] : []), [route]);
   const switchRoute = (i: number) => {
-    setAltOpen(false); setFading(true);
+    setAltOpen(false); setRecalc(null); setFading(true);
     window.setTimeout(() => { setRouteIdx(i); setFading(false); }, 280);
   };
-  const reasons = useMemo(() => explainRoute(route ? [route] : [], comfort), [route, comfort]);
+  const reasons = useMemo(() => explainRoute(route ? [route] : [], ratings), [route, ratings]);
   const sel = selected ? PEOPLE_BY_ID[selected] : null;
   const onPath = !!(route && selected && route.path.includes(selected));
   const chips = useMemo(() => route
@@ -134,6 +156,7 @@ export function SearchOverlay({
                     </div>
                   )
                   : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
+                {ENTERPRISE && recalc && found && selected === target && <p className="recalc" role="status"><Icon name="spark" size={14} /> {recalc}</p>}
                 {route && selected === target && (
                   <p className="route-path">
                     <Icon name="route" size={15} />
@@ -142,7 +165,7 @@ export function SearchOverlay({
                   </p>
                 )}
                 {ENTERPRISE && route && selected === target && found && route.path.length > 2 && (
-                  <Relationships path={route.path} onPerson={(id) => onPerson(id)} />
+                  <Relationships path={route.path} onPerson={(id) => setViewing(id)} />
                 )}
                 {route && selected === target && (
                   <>
@@ -163,7 +186,7 @@ export function SearchOverlay({
                     <button className="alt-btn fade-up" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
                       <Icon name="arrow" size={13} /> View other routes ({routes.length - 1})
                     </button>
-                    {altOpen && <AltRoutes routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={switchRoute} />}
+                    {altOpen && <AltRoutes routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={switchRoute} onProfile={setViewing} />}
                   </>
                 )}
                 {selected === target && found && route && (
@@ -253,6 +276,7 @@ export function SearchOverlay({
         </div>
       </div>
       {introFor && target && <IntroSheet target={target} via={introFor.via} mode={introFor.mode} onClose={() => setIntroFor(null)} />}
+      {viewing && <ProfileSheet key={viewing} id={viewing} onClose={() => setViewing(null)} />}
       {rating && <ComfortSheet id={rating} onClose={() => { setRating(null); setSelected(target); }} />}
     </div>
   );

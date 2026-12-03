@@ -5,7 +5,7 @@ import { Avatar, Icon } from './bits';
 import { KarmaMark } from './KarmaMark';
 
 /** The other routes to the same person: who would introduce you, how strong the path is, and how many introductions it takes. */
-export function AltRoutes({ routes, active, onPick }: { routes: Route[]; active: number; onPick: (i: number) => void }) {
+export function AltRoutes({ routes, active, onPick, onProfile }: { routes: Route[]; active: number; onPick: (i: number) => void; onProfile: (id: string) => void }) {
   return (
     <ul className="alts" aria-label="Other routes">
       {routes.map((r, i) => {
@@ -14,8 +14,8 @@ export function AltRoutes({ routes, active, onPick }: { routes: Route[]; active:
         const s = r.path.slice(1).map((id, k) => hopStrength(r.path[k], id));
         const mean = s.reduce((a, b) => a + b, 0) / s.length;
         return (
-          <li key={r.path.join('>')}>
-            <button className="alt" onClick={() => onPick(i)} aria-label={`Use route through ${mids.map((m) => PEOPLE_BY_ID[m].name).join(' and ')}`}>
+          <li key={r.path.join('>')} className="alt">
+            <button className="alt-main" onClick={() => onPick(i)} aria-label={`Use route through ${mids.map((m) => PEOPLE_BY_ID[m].name).join(' and ')}`}>
               <span className="alt-who">
                 {mids.map((id) => (
                   <span key={id} className="alt-p">
@@ -32,6 +32,9 @@ export function AltRoutes({ routes, active, onPick }: { routes: Route[]; active:
                 <span className="alt-price"><Icon name="zap" size={12} /> {introPrice(r.path)}</span>
               </span>
             </button>
+            <span className="alt-profiles">
+              {mids.map((id) => <button key={id} className="alt-profile" onClick={() => onProfile(id)}>{mids.length > 1 ? `${PEOPLE_BY_ID[id].name.split(' ')[0]}’s profile` : 'View profile'}</button>)}
+            </span>
           </li>
         );
       })}
