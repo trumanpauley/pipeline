@@ -99,7 +99,7 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-const MINE = ENTERPRISE ? ['mycompany', 'leadership', 'gtm', 'former', 'college', 'industry', 'partners'] : ['baseball', 'dunster', 'college', 'chess', 'es139', 'intern'];
+const MINE = ENTERPRISE ? ['ngtech', 'leadership', 'gtm', 'hbs', 'salesforce', 'fintech', 'partners', 'revleaders'] : ['baseball', 'dunster', 'college', 'chess', 'es139', 'intern'];
 
 interface Live { txns: Transfer[]; requests: IntroRequest[]; membership: Membership; seq: number }
 const FRESH: Live = { txns: [], requests: [], membership: ECONOMY.defaultMembership, seq: 0 };

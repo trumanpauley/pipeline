@@ -1,6 +1,7 @@
 import { ENTERPRISE } from '../../lib/mode';
 import { SCRIPTED_QUERY } from '../../data/enterprise';
-import { Relationships } from '../../components/Relationships';
+import { EnterpriseGraph } from '../../components/EnterpriseGraph';
+import { RoutePanel } from '../../components/RoutePanel';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
@@ -11,7 +12,7 @@ import { ECONOMY, introPrice } from '../../data/economy';
 import { InfoTip } from '../../components/Hint';
 import { NetworkGraph, pipeLabel, routePipelineIds } from '../../components/NetworkGraph';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID, subtitle } from '../../data/people';
-import { OPPORTUNITIES, PIPELINES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
+import { OPPORTUNITIES, PIPELINES, PIPELINES_BY_ID, memberCount, membersOf } from '../../data/pipelines';
 import { explainRoute } from '../../data/explain';
 import { mutualCount, routesTo, sharedPipelines } from '../../data/graph';
 import { useStore } from '../../lib/store';
@@ -32,6 +33,7 @@ export function SearchOverlay({
   const [rating, setRating] = useState<string | null>(null);
   const [introFor, setIntroFor] = useState<{ via: string[]; mode: 'intro' | 'message' } | null>(null);
   const [foundKey, setFoundKey] = useState<string | null>(null);
+  const [routeIdx, setRouteIdx] = useState(0);
   const term = q.trim().toLowerCase();
 
   // The tour can open Search with a query already typed out.
@@ -45,10 +47,11 @@ export function SearchOverlay({
   const people = useMemo(() => {
     if (!term) return [];
     // Every meaningful word must appear somewhere on the profile (so a full sentence like a job title at a company works).
-    const words = term.split(/\s+/).filter((w) => !['at', 'of', 'the', 'and', 'in', 'for', 'a', 'an', 'to'].includes(w));
+    const ABBR: Record<string, string> = { cfo: 'chief financial officer', cro: 'chief revenue officer', cto: 'chief technology officer', ciso: 'chief information security officer', ceo: 'chief executive officer' };
+    const words = term.split(/\s+/).filter((w) => !['at', 'of', 'the', 'and', 'in', 'for', 'a', 'an', 'to'].includes(w)).map((w) => (ENTERPRISE ? ABBR[w] ?? w : w));
     const hit = (p: (typeof PEOPLE)[number]) => {
       const text = [p.name, p.title, p.org, p.education, ...p.interests, ...p.experience.map((e) => e.org + ' ' + e.title)].join(' ').toLowerCase();
-      return text.includes(term) || (words.length > 1 && words.every((w) => text.includes(w)));
+      return text.includes(term) || ((words.length > 1 || words[0] !== term) && words.every((w) => text.includes(w)));
     };
     const needsIntro = (p: (typeof PEOPLE)[number]) => (p.bond === 0 && routesTo(p.id).length > 0 ? 0 : 1);
     return PEOPLE.filter((p) => p.id !== JOHN_ID && hit(p))
@@ -61,7 +64,7 @@ export function SearchOverlay({
   const opps = useMemo(() => !term ? [] : OPPORTUNITIES.filter((o) =>
     [o.title, o.org, o.type, o.text].join(' ').toLowerCase().includes(term)).slice(0, 4), [term]);
   const suggestions = ENTERPRISE
-    ? [SCRIPTED_QUERY, 'Senior Software Engineer', 'Cybersecurity investors', 'Strategic partners']
+    ? [SCRIPTED_QUERY, 'Meridian Financial', 'Financial services executives', 'Enterprise financial software buyers']
     : ['Goldman Sachs', 'Google', 'SpaceX', 'RedBird', 'Venture capital'];
 
   // Each new search lights up the best route to its top result.
@@ -70,7 +73,8 @@ export function SearchOverlay({
   useEffect(() => setWhy(false), [target]);
 
   const routes = useMemo(() => (target ? routesTo(target, comfort) : []), [target, comfort]);
-  const route = routes[0];
+  useEffect(() => setRouteIdx(0), [target, routes]);
+  const route = routes[ENTERPRISE ? Math.min(routeIdx, Math.max(0, routes.length - 1)) : 0];
   const reasons = useMemo(() => explainRoute(routes, comfort), [routes, comfort]);
   const sel = selected ? PEOPLE_BY_ID[selected] : null;
   const onPath = !!(route && selected && route.path.includes(selected));
@@ -79,7 +83,7 @@ export function SearchOverlay({
 
   const pick = (id: string) => { if (id === selected && id === target) return onPerson(id); setTarget(id); setSelected(id); };
   // "Connection found!" lands once the route has finished drawing; the introduction option follows it.
-  const routeKey = target && route ? `${target}:${route.path.join('>')}` : null;
+  const routeKey = target && route ? (ENTERPRISE ? `${target}:${routes.map((r) => r.path.join('>')).join('|')}` : `${target}:${route.path.join('>')}`) : null;
   const found = !!routeKey && foundKey === routeKey;
   const chain = route && route.path.length > 2 ? route.path.slice(1, -1) : [];
   const price = route ? introPrice(route.path) : 0;
@@ -102,8 +106,18 @@ export function SearchOverlay({
       </div>
       <div className="search-body">
         <div className="search-graph">
-          <NetworkGraph target={target} routes={routes} selected={selected} onSelect={(id) => { setSelected(id); }}
-            onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
+          {ENTERPRISE ? (
+            <EnterpriseGraph target={target} routes={routes} active={Math.min(routeIdx, Math.max(0, routes.length - 1))} selected={selected}
+              onPickRoute={setRouteIdx}
+              onSelect={(id) => {
+                const ri = routes.findIndex((rt) => rt.path.slice(1, -1).includes(id));
+                if (ri >= 0 && selected === target) setRouteIdx(ri); else setSelected(id);
+              }}
+              onRevealed={() => setFoundKey(routeKey)} />
+          ) : (
+            <NetworkGraph target={target} routes={routes} selected={selected} onSelect={(id) => { setSelected(id); }}
+              onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
+          )}
           <div className="route-card" aria-live="polite">
             {!target || !sel ? (
               <p className="route-idle"><Icon name="network" size={16} /> Your network. Search a person, company, or industry and a route lights up.</p>
@@ -117,22 +131,22 @@ export function SearchOverlay({
                   ? (
                     <div className="found" key={routeKey} role="status">
                       <span className="found-ico"><Icon name="spark" size={16} /></span>
-                      <strong>Connection found!</strong>
-                      <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>
+                      <strong>{ENTERPRISE ? `${routes.length} trusted ${routes.length === 1 ? 'path' : 'paths'} found.` : 'Connection found!'}</strong>
+                      {!ENTERPRISE && <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>}
                     </div>
                   )
                   : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
-                {route && selected === target && (
+                {route && selected === target && !ENTERPRISE && (
                   <p className="route-path">
                     <Icon name="route" size={15} />
                     {route.path.map((id) => (id === JOHN_ID ? 'You' : first(PEOPLE_BY_ID[id].name))).join(' → ')}
                     {chips.length > 0 && <span className="fine inline"> · through {chips.join(' and ')}</span>}
                   </p>
                 )}
-                {ENTERPRISE && route && selected === target && found && route.path.length > 2 && (
-                  <Relationships path={route.path} onPerson={(id) => onPerson(id)} />
+                {ENTERPRISE && route && selected === target && found && (
+                  <RoutePanel routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={setRouteIdx} onPerson={(id) => onPerson(id)} />
                 )}
-                {route && selected === target && (
+                {route && selected === target && !ENTERPRISE && (
                   <>
                     <button className="why-btn" onClick={() => setWhy((w) => !w)} aria-expanded={why}>
                       <Icon name="help" size={14} /> Why this route?
@@ -201,7 +215,7 @@ export function SearchOverlay({
               {pipes.map((p) => (
                 <button key={p.id} className="result" onClick={() => { onClose(); navigate(joined.includes(p.id) ? `/pipelines/${p.id}` : '/'); }}>
                   <span className="result-glyph" style={{ background: `linear-gradient(135deg, hsl(${p.hue[0]} 55% 40%), hsl(${p.hue[1]} 55% 24%))` }}><Glyph kind={p.kind} size={22} /></span>
-                  <span><strong>{p.name}</strong><span className="fine">{membersOf(p.id).length} people{joined.includes(p.id) ? '' : ' · not joined'}</span></span>
+                  <span><strong>{p.name}</strong><span className="fine">{memberCount(p).toLocaleString('en-US')} {ENTERPRISE ? 'members' : 'people'}{joined.includes(p.id) ? '' : ' · not joined'}</span></span>
                 </button>
               ))}
             </section>
@@ -278,7 +292,7 @@ export function DiscoverSheet({ onClose }: { onClose: () => void }) {
             <li key={p.id} className="discover-row">
               <span className="result-glyph" style={{ background: `linear-gradient(135deg, hsl(${p.hue[0]} 55% 40%), hsl(${p.hue[1]} 55% 24%))` }}><Glyph kind={p.kind} size={22} /></span>
               <span className="grow"><strong>{p.name}</strong>
-                <span className="fine">{members.length} people · {known} direct connection{known === 1 ? '' : 's'}{mutual ? ` · ${mutual} one intro away` : ''}</span></span>
+                <span className="fine">{memberCount(p).toLocaleString('en-US')} {ENTERPRISE ? 'members' : 'people'} · {known} direct connection{known === 1 ? '' : 's'}{mutual ? ` · ${mutual} one intro away` : ''}</span></span>
               <button className={`chip ${isIn ? '' : 'solid'}`} onClick={() => join(p.id)} disabled={isIn}>{isIn ? 'Joined' : 'Join'}</button>
             </li>
           );

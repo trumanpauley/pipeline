@@ -1,3 +1,4 @@
+import { ENTERPRISE } from '../../lib/mode';
 import { useMemo, useState } from 'react';
 import { Avatar, AvatarStack, Glyph, Icon } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
@@ -6,7 +7,7 @@ import { KARMA_VALUES, rankOf, REQUESTS_BY_POST, type HelpRequest } from '../../
 import { contextLine, openTo } from '../../data/context';
 import { routesTo } from '../../data/graph';
 import { JOHN, JOHN_ID, PEOPLE_BY_ID, subtitle } from '../../data/people';
-import { OPPORTUNITIES, PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
+import { OPPORTUNITIES, PIPELINES_BY_ID, memberCount, membersOf } from '../../data/pipelines';
 import { Link } from '../../lib/router';
 import { useStore } from '../../lib/store';
 import { cardBg } from './Home';
@@ -63,7 +64,7 @@ export function PipelinePage({ id, onPerson, onHelp, onKarma, onBuild }: {
           <p className="hero-sub">{pipe.tagline}</p>
           <div className="hero-meta">
             <AvatarStack people={featured} />
-            <span>{members.length} people</span>
+            <span>{memberCount(pipe).toLocaleString('en-US')} {ENTERPRISE ? 'members' : 'people'}</span>
           </div>
           <button className="karma-tag" onClick={onKarma} aria-label={`${pipe.name} karma ${pipelineKarma[id]}, rank ${rankOf(pipelineKarma, id)}. Open standings`}>
             <Icon name="zap" size={14} />

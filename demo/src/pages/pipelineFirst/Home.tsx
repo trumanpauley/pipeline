@@ -3,7 +3,7 @@ import { Avatar, Glyph, Icon } from '../../components/bits';
 import { InfoTip } from '../../components/Hint';
 import { HELP_REQUESTS, KARMA_VALUES, type HelpRequest } from '../../data/karma';
 import { JOHN, PEOPLE_BY_ID } from '../../data/people';
-import { PIPELINES_BY_ID, membersOf } from '../../data/pipelines';
+import { PIPELINES_BY_ID, memberCount } from '../../data/pipelines';
 import { Link } from '../../lib/router';
 import { useStore } from '../../lib/store';
 
@@ -43,6 +43,7 @@ export function Home({
         <div className="pf-title fade-up">
           <p className="eyebrow">Welcome back</p>
           <h1 className="display small">Hi, {JOHN.name.split(' ')[0]}.</h1>
+          {ENTERPRISE && <p className="fine pf-role">{JOHN.title} · {JOHN.org}</p>}
         </div>
 
         <button className="searchbar" onClick={onSearch}>
@@ -68,7 +69,7 @@ export function Home({
                   </div>
                   <div className="card-body">
                     <h3 className="card-name">{p.name}</h3>
-                    <p className="card-meta">{membersOf(p.id).length} people{latest ? ` · ${author?.name.split(' ')[0]} posted ${latest.ago === 'now' ? 'just now' : `${latest.ago} ago`}` : ''}</p>
+                    <p className="card-meta">{memberCount(p).toLocaleString('en-US')} {ENTERPRISE ? 'members' : 'people'}{latest ? ` · ${author?.name.split(' ')[0]} posted ${latest.ago === 'now' ? 'just now' : `${latest.ago} ago`}` : ''}</p>
                   </div>
                 </Link>
               );

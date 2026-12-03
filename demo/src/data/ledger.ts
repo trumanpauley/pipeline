@@ -65,7 +65,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /** Undergraduates and recent graduates are funded by their institution; everyone else pays with their own karma. */
 export const institutionOf = (p: Person): string | null =>
-  ENTERPRISE ? (p.org === 'Northgate Security' ? COMPANY.id : null) :
+  ENTERPRISE ? (p.org === COMPANY.name ? COMPANY.id : null) :
   p.kind === 'undergrad' || p.kind === 'recent-grad' ? (p.org.toLowerCase().includes('harvard') ? 'harvard' : slug(p.org)) : null;
 
 export function fundingOf(person: string, membership: Membership = 'institution'): Funding {
@@ -87,11 +87,11 @@ function johnSeed(membership: Membership): Transfer[] {
     ({ id, type, helper, receivers, pipeline, value: VALUE[type], funding, note, fresh: false });
   if (ENTERPRISE) {
     return [
-      t('seed-john-1', 'answer', JOHN_ID, ['tara'], 'mycompany', 'Answered a question about enterprise security reviews', f('tara')),
+      t('seed-john-1', 'answer', JOHN_ID, ['tara'], 'ngtech', 'Answered a question about customer procurement reviews', f('tara')),
       t('seed-john-2', 'intro', JOHN_ID, ['dana', 'victor'], 'partners', 'Introduced two partners', f('dana')),
       t('seed-john-3', 'answer', JOHN_ID, ['marcus'], 'gtm', 'Helpful answer on channel strategy', f('marcus')),
-      t('seed-john-4', 'referral', JOHN_ID, ['ben'], 'former', 'Referred a former colleague to a new role', f('ben')),
-      t('seed-john-r1', 'intro', 'grace', [JOHN_ID], 'former', 'Introduction to Naomi Shah', f(JOHN_ID)),
+      t('seed-john-4', 'referral', JOHN_ID, ['ben'], 'salesforce', 'Referred a former colleague to a new role', f('ben')),
+      t('seed-john-r1', 'intro', 'grace', [JOHN_ID], 'salesforce', 'Introduction to Naomi Shah', f(JOHN_ID)),
       t('seed-john-r2', 'intro', 'victor', [JOHN_ID], 'partners', 'Introduction to Anita Rao', f(JOHN_ID)),
     ];
   }

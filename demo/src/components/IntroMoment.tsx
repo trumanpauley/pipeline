@@ -43,8 +43,9 @@ export function IntroMoment({ moment, onClose, onKarma }: { moment: Moment; onCl
       ? (isMsg ? `${helpers[0].name} did not reply, so your reserved karma is back.`
         : `${helpers[0].name} ${m.reason === 'expired' ? 'did not respond in time' : 'could not make the introduction'}, so your reserved karma is back.`)
       : `Nothing was charged to you: the ${ECONOMY.sponsor} reserve was released. Your own karma was never touched.`;
-  const entSub = done ? `${helpers[0].name} accepted and introduced you to ${PEOPLE_BY_ID[r.target].name}.`
-    : `${helpers[0].name} declined, so the ${r.price} Karma is back in ${ECONOMY.sponsor}’s allocation.`;
+  const names = helpers.map((h) => h.name).join(' and ');
+  const entSub = done ? `${names} accepted and introduced you to ${PEOPLE_BY_ID[r.target].name}.`
+    : `${names} declined, so the ${r.price} Karma is back in ${ECONOMY.sponsor}’s allocation.`;
 
   return (
     <div className={`earned ${refund ? 'is-refund' : ''}`} role="dialog" aria-modal="true" aria-labelledby="moment-title" aria-live="polite">
