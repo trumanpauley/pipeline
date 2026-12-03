@@ -1,4 +1,6 @@
 import type { Funding, Membership } from './ledger';
+import { ENTERPRISE } from '../lib/mode';
+import { COMPANY, COMPANY_ALLOCATION, ENTERPRISE_INTRO_PRICE } from './enterprise';
 
 /**
  * The demo karma economy. Searching your network is free; activating it (asking someone to make an
@@ -10,7 +12,7 @@ import type { Funding, Membership } from './ledger';
 export const ECONOMY = {
   prices: {
     /** Karma price of one introduction, per person who makes it. */
-    introPerIntermediary: 25,
+    introPerIntermediary: ENTERPRISE ? ENTERPRISE_INTRO_PRICE : 25,
     /** Karma price of starting a qualifying new conversation. Later messages in it are free. */
     newConversation: 10,
   },
@@ -21,10 +23,11 @@ export const ECONOMY = {
   /** Karma each university has purchased to sponsor its members' networking (illustrative). */
   institutions: {
     harvard: { name: 'Harvard', allocation: 6000 },
+    [COMPANY.id]: { name: COMPANY.short, allocation: COMPANY_ALLOCATION },
   } as Record<string, { name: string; allocation: number }>,
   /** Where John's membership starts. */
   defaultMembership: 'institution' as Membership,
-  sponsor: 'Harvard',
+  sponsor: ENTERPRISE ? COMPANY.short : 'Harvard',
 };
 
 export type { Membership };

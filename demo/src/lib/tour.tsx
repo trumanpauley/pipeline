@@ -1,3 +1,4 @@
+import { ENTERPRISE } from './mode';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { routesTo, sharedPipelines } from '../data/graph';
 import type { Membership } from '../data/ledger';
@@ -87,6 +88,7 @@ export function TourProvider({ children, resetNonce }: { children: ReactNode; re
   // Offer the tour shortly after the demo opens, and again after every reset.
   useEffect(() => {
     setActive(false); setStage(0); setPhase('intro');
+    if (ENTERPRISE) return;
     const t = window.setTimeout(() => setWelcome(true), 1400);
     return () => window.clearTimeout(t);
   }, [resetNonce]);

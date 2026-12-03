@@ -1,3 +1,4 @@
+import { ENTERPRISE } from '../../lib/mode';
 import { Avatar, Glyph, Icon } from '../../components/bits';
 import { InfoTip } from '../../components/Hint';
 import { HELP_REQUESTS, KARMA_VALUES, type HelpRequest } from '../../data/karma';
@@ -15,7 +16,9 @@ export function Home({
   onSearch: () => void; onNotices: () => void; onDiscover: () => void; onPerson: (id: string) => void;
   onKarma: () => void; onHelp: (r: HelpRequest) => void;
 }) {
-  const { joined, posts, unread, availableKarma, earned } = useStore();
+  const { joined, posts, unread, availableKarma: personalKarma, earned, institution } = useStore();
+  // Enterprise: the chip shows the company's allocated Karma, which is separate from lifetime Karma earned.
+  const availableKarma = ENTERPRISE ? institution.available : personalKarma;
   const open = HELP_REQUESTS.filter((r) => joined.includes(r.pipeline) && !earned[r.id]).slice(0, 3);
   const mine = joined.map((id) => PIPELINES_BY_ID[id]);
   const recent = posts.filter((p) => joined.includes(p.pipeline)).slice(0, 5);
@@ -25,7 +28,7 @@ export function Home({
       <header className="pf-top">
         <Link to="/" className="pf-brand"><img src="/logo-mark.svg" alt="Pipeline" /></Link>
         <div className="pf-actions">
-          <button key={availableKarma} className="karma-chip" onClick={onKarma} aria-label={`Your karma: ${availableKarma}. Open karma`} data-tour="karma-chip">
+          <button key={availableKarma} className="karma-chip" onClick={onKarma} aria-label={`${ENTERPRISE ? 'Company Karma allocation' : 'Your karma'}: ${availableKarma}. Open karma`} data-tour="karma-chip">
             <Icon name="zap" size={15} />{availableKarma.toLocaleString('en-US')}
           </button>
           <button className="icon-btn" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
@@ -39,7 +42,7 @@ export function Home({
       <main className="pf-main">
         <div className="pf-title fade-up">
           <p className="eyebrow">Welcome back</p>
-          <h1 className="display small">Hi, John.</h1>
+          <h1 className="display small">Hi, {JOHN.name.split(' ')[0]}.</h1>
         </div>
 
         <button className="searchbar" onClick={onSearch}>

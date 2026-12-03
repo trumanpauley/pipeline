@@ -1,3 +1,4 @@
+import { ENTERPRISE } from '../lib/mode';
 import { useRef, useState } from 'react';
 import { ECONOMY, introPrice, type RequestKind } from '../data/economy';
 import { sharedPipelines } from '../data/graph';
@@ -12,6 +13,7 @@ import { firstName } from './NetworkGraph';
 
 const introDraft = (target: string, via: string[]) => {
   const t = PEOPLE_BY_ID[target];
+  if (ENTERPRISE) return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I know you worked with ${firstName(t.name)} at ${t.org}. We are talking with ${t.org} about securing their third-party environment. Would you be open to a short introduction? No pressure either way. Thank you!`;
   return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I would love to meet ${firstName(t.name)}. Would you be open to introducing us? I am interested in ${t.interests[0]?.toLowerCase()}. Thank you!`;
 };
 export const messageDraft = (target: string) => {
@@ -26,7 +28,8 @@ export const attributionFor = (helper: string, target: string): string =>
 
 /** Ask for an introduction, or open a new conversation. Sending reserves the karma; nothing is spent until it completes. */
 export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: string; via: string[]; mode?: RequestKind; onClose: () => void }) {
-  const { requestKarma, availableKarma, membership } = useStore();
+  const { requestKarma, availableKarma, membership, institution } = useStore();
+  const allocBefore = useRef(institution.available);
   const tour = useTour();
   const t = PEOPLE_BY_ID[target];
   const isMsg = mode === 'message';
@@ -41,10 +44,12 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
     if (busy.current || sentId) return; // one tap, one reservation
     busy.current = true;
     before.current = availableKarma;
+    allocBefore.current = institution.available;
     const r = requestKarma({ kind: mode, target, via: isMsg ? [target] : via, message: text, price, pipeline: attributionFor(isMsg ? target : via[0], target) });
     if (r) { setSentId(r.id); tour.emit('requested'); } else busy.current = false;
   };
 
+  const allocShown = useCountUp(allocBefore.current, allocBefore.current - price, 900, 500);
   const shown = useCountUp(before.current, membership === 'institution' ? before.current : before.current - price, 900, 500);
 
   return (
@@ -62,6 +67,7 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
             )}
             <p className="muted">{isMsg
               ? `Start a new conversation with ${t.name}, ${subtitle(t)}. Only this first message costs karma.`
+              : ENTERPRISE ? `${PEOPLE_BY_ID[via[0]].name} (${PEOPLE_BY_ID[via[0]].title}) worked with ${t.name}. They can accept or decline the introduction.`
               : `${PEOPLE_BY_ID[via[0]].name} can introduce you to ${t.name}, ${subtitle(t)}.`}</p>
           </div>
           <textarea className="input textarea" rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" />
@@ -71,13 +77,19 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
             </button>
             <Reassure price={price} kind={mode} />
           </div>
-          <p className="fine isheet-note">Simulated: nothing is sent, charged, or shared.</p>
+          <p className="fine isheet-note">Simulated: nothing is sent, charged, or shared.{ENTERPRISE ? ' Introductions are always voluntary.' : ''}</p>
         </>
       ) : (
         <div className="isheet-sent">
           <span className="sent-check"><Icon name="check" size={26} stroke={2} /></span>
           <h2 className="title">{isMsg ? 'Message sent' : 'Request sent'}</h2>
-          {membership === 'institution' ? (
+          {ENTERPRISE ? (
+            <div className="reserve-card">
+              <span className="eyebrow">{ECONOMY.sponsor} Karma allocation</span>
+              <p className="reserve-num"><b>{allocShown.toLocaleString('en-US')}</b><span className="e-gain reserve-chip">{price} reserved</span></p>
+              <p className="fine">Held until {PEOPLE_BY_ID[via[0]].name.split(' ')[0]} responds, and returned in full if the introduction falls through.</p>
+            </div>
+          ) : membership === 'institution' ? (
             <p className="muted">Covered by {ECONOMY.sponsor}. Your own karma is untouched.</p>
           ) : (
             <div className="reserve-card">

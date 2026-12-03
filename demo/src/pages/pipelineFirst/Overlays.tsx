@@ -1,3 +1,6 @@
+import { ENTERPRISE } from '../../lib/mode';
+import { SCRIPTED_QUERY } from '../../data/enterprise';
+import { Relationships } from '../../components/Relationships';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
@@ -41,8 +44,12 @@ export function SearchOverlay({
 
   const people = useMemo(() => {
     if (!term) return [];
-    const hit = (p: (typeof PEOPLE)[number]) =>
-      [p.name, p.title, p.org, p.education, ...p.interests, ...p.experience.map((e) => e.org + ' ' + e.title)].join(' ').toLowerCase().includes(term);
+    // Every meaningful word must appear somewhere on the profile (so a full sentence like a job title at a company works).
+    const words = term.split(/\s+/).filter((w) => !['at', 'of', 'the', 'and', 'in', 'for', 'a', 'an', 'to'].includes(w));
+    const hit = (p: (typeof PEOPLE)[number]) => {
+      const text = [p.name, p.title, p.org, p.education, ...p.interests, ...p.experience.map((e) => e.org + ' ' + e.title)].join(' ').toLowerCase();
+      return text.includes(term) || (words.length > 1 && words.every((w) => text.includes(w)));
+    };
     const needsIntro = (p: (typeof PEOPLE)[number]) => (p.bond === 0 && routesTo(p.id).length > 0 ? 0 : 1);
     return PEOPLE.filter((p) => p.id !== JOHN_ID && hit(p))
       .sort((a, b) =>
@@ -53,7 +60,9 @@ export function SearchOverlay({
   const pipes = term ? PIPELINES.filter((p) => p.name.toLowerCase().includes(term)) : [];
   const opps = useMemo(() => !term ? [] : OPPORTUNITIES.filter((o) =>
     [o.title, o.org, o.type, o.text].join(' ').toLowerCase().includes(term)).slice(0, 4), [term]);
-  const suggestions = ['Goldman Sachs', 'Google', 'SpaceX', 'RedBird', 'Venture capital'];
+  const suggestions = ENTERPRISE
+    ? [SCRIPTED_QUERY, 'Senior Software Engineer', 'Cybersecurity investors', 'Strategic partners']
+    : ['Goldman Sachs', 'Google', 'SpaceX', 'RedBird', 'Venture capital'];
 
   // Each new search lights up the best route to its top result.
   const defaultId = people[0]?.id ?? opps[0]?.by ?? null;
@@ -119,6 +128,9 @@ export function SearchOverlay({
                     {route.path.map((id) => (id === JOHN_ID ? 'You' : first(PEOPLE_BY_ID[id].name))).join(' → ')}
                     {chips.length > 0 && <span className="fine inline"> · through {chips.join(' and ')}</span>}
                   </p>
+                )}
+                {ENTERPRISE && route && selected === target && found && route.path.length > 2 && (
+                  <Relationships path={route.path} onPerson={(id) => onPerson(id)} />
                 )}
                 {route && selected === target && (
                   <>

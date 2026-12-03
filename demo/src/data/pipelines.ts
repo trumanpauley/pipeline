@@ -1,7 +1,9 @@
 import type { Opportunity, Notice, Pipeline, Post } from './types';
 import { PEOPLE } from './people';
+import { ENTERPRISE } from '../lib/mode';
+import { ENT_NOTICES, ENT_OPPORTUNITIES, ENT_PIPELINES, ENT_POSTS } from './enterprise';
 
-export const PIPELINES: Pipeline[] = [
+const UNI_PIPELINES: Pipeline[] = [
   // ───── John's Pipelines ─────
   { id: 'baseball', name: 'Harvard Baseball', kind: 'team', mine: true, hue: [355, 12],
     tagline: 'Players, coaches, and alumni of the program.',
@@ -39,6 +41,8 @@ export const PIPELINES: Pipeline[] = [
     tagline: 'Harvard founders and investors.', description: 'Alumni building and funding companies.' },
 ];
 
+export const PIPELINES: Pipeline[] = ENTERPRISE ? ENT_PIPELINES : UNI_PIPELINES;
+
 export const PIPELINES_BY_ID = Object.fromEntries(PIPELINES.map((p) => [p.id, p]));
 
 export function membersOf(pipelineId: string) {
@@ -46,7 +50,7 @@ export function membersOf(pipelineId: string) {
 }
 
 /** Simulated activity. Every post below is fictional and marked as such in the UI. */
-export const POSTS: Post[] = [
+const UNI_POSTS: Post[] = [
   // ───── Open requests John can help with (karma demo) ─────
   { id: 'h1', pipeline: 'baseball', author: 'owen', kind: 'ask',
     text: 'Thinking about majoring in economics. Which intro courses were actually worth it, and how did you balance them with practice?', ago: '1h' },
@@ -110,7 +114,7 @@ export const POSTS: Post[] = [
     text: 'Reunion dinner in New York in December. Message me if you are in town.', ago: '2d' },
 ];
 
-export const OPPORTUNITIES: Opportunity[] = [
+const UNI_OPPORTUNITIES: Opportunity[] = [
   { id: 'o1', pipeline: 'baseball', by: 'ryan', type: 'Referral', title: 'Summer 2027 analyst referral', org: 'Goldman Sachs',
     text: 'Ryan can put your name forward to the Investment Banking recruiting team.' },
   { id: 'o2', pipeline: 'baseball', by: 'jake', type: 'Coffee chat', title: 'Sports & media investing coffee', org: 'RedBird Capital Partners',
@@ -129,7 +133,7 @@ export const OPPORTUNITIES: Opportunity[] = [
     text: 'Diane will write a reference if you want to explore a different group.' },
 ];
 
-export const NOTICES: Notice[] = [
+const UNI_NOTICES: Notice[] = [
   { id: 'n1', kind: 'ask', pipeline: 'es139', person: 'maya', ago: '1h',
     text: 'Maya Patel posted an opportunity in ES 139: Orbitrail summer internships.' },
   { id: 'n2', kind: 'intro', person: 'marcus', ago: '3h',
@@ -139,3 +143,7 @@ export const NOTICES: Notice[] = [
   { id: 'n4', kind: 'update', pipeline: 'intern', person: 'jamal', ago: '3h',
     text: 'Jamal Pierce shared the 2027 recruiting calendar in Summer Internship.' },
 ];
+
+export const POSTS: Post[] = ENTERPRISE ? ENT_POSTS : UNI_POSTS;
+export const OPPORTUNITIES: Opportunity[] = ENTERPRISE ? ENT_OPPORTUNITIES : UNI_OPPORTUNITIES;
+export const NOTICES: Notice[] = ENTERPRISE ? ENT_NOTICES : UNI_NOTICES;
