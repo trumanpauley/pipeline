@@ -16,7 +16,7 @@ export function KarmaMark({ person }: { person: string }) {
   const { shown, rising } = useAnimatedNumber(value);
   return (
     <span className={`km ${rising ? 'is-rising' : ''}`} title="Lifetime karma earned" aria-label={`${fmt(value)} lifetime karma earned`}>
-      <Icon name="zap" size={12} stroke={2} />
+      <Icon name="zap" size={12} />
       <span className="km-n" aria-hidden="true">{fmt(shown)}</span>
     </span>
   );

@@ -23,12 +23,12 @@ export function useCountUp(from: number, to: number, ms = 900, delay = 0): numbe
 
 /**
  * Shows `value`, and when it later goes UP, counts from what was on screen to the new value.
- * `rising` is true while it is counting, so the caller can add a brief highlight.
+ * With `startFrom`, it also counts up from there when first shown. `rising` is true while it is counting, so the caller can add a brief highlight.
  */
-export function useAnimatedNumber(value: number, ms = 900): { shown: number; rising: boolean } {
-  const [shown, setShown] = useState(value);
+export function useAnimatedNumber(value: number, ms = 900, startFrom?: number): { shown: number; rising: boolean } {
+  const [shown, setShown] = useState(startFrom ?? value);
   const [rising, setRising] = useState(false);
-  const last = useRef(value);
+  const last = useRef(startFrom ?? value);
   useEffect(() => {
     const from = last.current;
     last.current = value;
