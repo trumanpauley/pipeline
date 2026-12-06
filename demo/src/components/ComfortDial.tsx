@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { COMFORT_QUESTION, PRIVACY_NOTE, comfortLabel } from '../data/comfort';
+import { COMFORT_BANDS, COMFORT_QUESTION, PRIVACY_NOTE, comfortLabel } from '../data/comfort';
+import { ENTERPRISE } from '../lib/mode';
 import type { Person } from '../data/types';
 import { Icon } from './bits';
 import { firstName } from './NetworkGraph';
@@ -130,12 +131,24 @@ export function ComfortRater({ person, initial, submitLabel = 'Continue', onSubm
   onUnknown: () => void;
 }) {
   const first = firstName(person.name);
-  const [state, setState] = useState({ v: initial ?? 0, touched: false });
-  const change = useCallback((v: number, touched: boolean) => setState({ v, touched }), []);
+  const [state, setState] = useState({ v: initial ?? 0, touched: false, forced: false });
+  const [dial, setDial] = useState({ key: 0, initial });
+  const change = useCallback((v: number, touched: boolean) => setState((s) => ({ ...s, v, touched: touched || s.forced })), []);
+  // Enterprise demo: tap a word to set the dial, as a steady alternative to dragging it.
+  const pickBand = (b: { min: number; max: number }) => {
+    const v = b.max === 100 ? 90 : Math.round((b.min + b.max) / 2);
+    setState({ v, touched: true, forced: true });
+    setDial((d) => ({ key: d.key + 1, initial: v }));
+  };
   return (
     <div className="rater">
       <h2 className="rater-q">{COMFORT_QUESTION(first)}</h2>
-      <ComfortDial name={first} initial={initial} onChange={change} />
+      <ComfortDial key={dial.key} name={first} initial={dial.initial} onChange={change} />
+      {ENTERPRISE && (
+        <div className="comfort-bands" role="group" aria-label="Set comfort">
+          {COMFORT_BANDS.map((b) => <button key={b.label} className={`chip ${state.touched && comfortLabel(Math.round(state.v)) === b.label ? 'is-on' : ''}`} onClick={() => pickBand(b)}>{b.label}</button>)}
+        </div>
+      )}
       <p className="rater-private"><Icon name="lock" size={14} />{PRIVACY_NOTE}</p>
       <div className="rater-actions">
         {onSkip && <button className="btn btn-secondary" onClick={onSkip}>Skip</button>}
