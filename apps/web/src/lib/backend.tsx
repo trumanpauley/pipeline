@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Backend } from '../api/backend';
 import type { Session } from '../auth/AuthAdapter';
 import { ApiError } from '../api/types';
@@ -9,11 +9,20 @@ interface Ctx {
   /** Bumped after every mutation so queries refetch. */
   version: number;
   invalidate: () => void;
+  /** Called by useQuery/useMutation when an RPC fails with `not_authenticated` (see useAuthExpired). */
+  authExpired: (e: ApiError) => void;
+  /** Registers the app-wide handler; returns an unsubscribe. */
+  setAuthExpiredHandler: (fn: ((e: ApiError) => void) | null) => () => void;
 }
 
 const BackendCtx = createContext<Ctx | null>(null);
 
-export function BackendProvider({ backend, children }: { backend: Backend; children: ReactNode }) {
+/**
+ * `onAuthExpired` (optional): one place to react to a session that ended mid-use (any RPC answering
+ * `not_authenticated` through useQuery or useMutation), e.g. navigate to sign-in with a return path.
+ * It can also be set from inside the tree with `useAuthExpired(handler)`; the hook's handler wins.
+ */
+export function BackendProvider({ backend, children, onAuthExpired }: { backend: Backend; children: ReactNode; onAuthExpired?: (e: ApiError) => void }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -23,7 +32,16 @@ export function BackendProvider({ backend, children }: { backend: Backend; child
     return () => { live = false; off(); };
   }, [backend]);
   const invalidate = useCallback(() => setVersion((v) => v + 1), []);
-  return <BackendCtx.Provider value={{ backend, session, version, invalidate }}>{children}</BackendCtx.Provider>;
+  const propHandler = useRef(onAuthExpired);
+  propHandler.current = onAuthExpired;
+  const hookHandler = useRef<((e: ApiError) => void) | null>(null);
+  const authExpired = useCallback((e: ApiError) => { (hookHandler.current ?? propHandler.current)?.(e); }, []);
+  const setAuthExpiredHandler = useCallback((fn: ((e: ApiError) => void) | null) => {
+    hookHandler.current = fn;
+    return () => { if (hookHandler.current === fn) hookHandler.current = null; };
+  }, []);
+  const value = useMemo(() => ({ backend, session, version, invalidate, authExpired, setAuthExpiredHandler }), [backend, session, version, invalidate, authExpired, setAuthExpiredHandler]);
+  return <BackendCtx.Provider value={value}>{children}</BackendCtx.Provider>;
 }
 
 export function useBackend(): Ctx {
@@ -43,6 +61,20 @@ export const useSynthetic = () => useBackend().backend.synthetic;
  */
 export const usePreviewControls = () => useBackend().backend.preview ?? null;
 
+/**
+ * Registers the app-wide "session ended" handler (one per app; the latest mounted wins). Every useQuery
+ * and useMutation that fails with `not_authenticated` calls it once per failure, so screens no longer
+ * need to pass their errors to a per-screen guard.
+ */
+export function useAuthExpired(handler: (e: ApiError) => void) {
+  const { setAuthExpiredHandler } = useBackend();
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => setAuthExpiredHandler((e) => ref.current(e)), [setAuthExpiredHandler]);
+}
+
+const asApiError = (err: unknown) => (err instanceof ApiError ? err : new ApiError('unknown', String(err)));
+
 export interface Query<T> { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
 
 /**
@@ -50,7 +82,7 @@ export interface Query<T> { data: T | undefined; error: ApiError | null; loading
  * reloading (no flashes), and ignores stale responses.
  */
 export function useQuery<T>(fn: (() => Promise<T>) | null, deps: unknown[]): Query<T> {
-  const { version } = useBackend();
+  const { version, authExpired } = useBackend();
   const [state, setState] = useState<{ data: T | undefined; error: ApiError | null; loading: boolean }>({ data: undefined, error: null, loading: !!fn });
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
@@ -60,7 +92,12 @@ export function useQuery<T>(fn: (() => Promise<T>) | null, deps: unknown[]): Que
     setState((s) => ({ ...s, loading: true }));
     fn().then(
       (data) => { if (mine === seq.current) setState({ data, error: null, loading: false }); },
-      (err: unknown) => { if (mine === seq.current) setState((s) => ({ data: s.data, error: err instanceof ApiError ? err : new ApiError('unknown', String(err)), loading: false })); },
+      (err: unknown) => {
+        if (mine !== seq.current) return;
+        const e = asApiError(err);
+        setState((s) => ({ data: s.data, error: e, loading: false }));
+        if (e.code === 'not_authenticated') authExpired(e);
+      },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, version, tick]);
@@ -72,7 +109,7 @@ export function useQuery<T>(fn: (() => Promise<T>) | null, deps: unknown[]): Que
  * `{ value }` on success (truthy even for void RPCs) and `null` on failure, with `error` set.
  */
 export function useMutation<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
-  const { invalidate } = useBackend();
+  const { invalidate, authExpired } = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const run = useCallback(async (...args: A): Promise<{ value: R } | null> => {
@@ -82,16 +119,21 @@ export function useMutation<A extends unknown[], R>(fn: (...args: A) => Promise<
       invalidate();
       return { value };
     } catch (e) {
-      setError(e instanceof ApiError ? e : new ApiError('unknown', String(e)));
+      const err = asApiError(e);
+      setError(err);
+      if (err.code === 'not_authenticated') authExpired(err);
       return null;
     } finally {
       setBusy(false);
     }
-  }, [fn, invalidate]);
+  }, [fn, invalidate, authExpired]);
   return [run, busy, error, () => setError(null)] as const;
 }
 
-/** Plain-language messages for the contract's error codes. */
+/**
+ * Plain-language messages for the contract's error codes.
+ * @deprecated Use `errorCopy` from src/app/errors.ts (context-aware copy). Kept for compatibility.
+ */
 export function errorText(e: ApiError | null | undefined): string | null {
   if (!e) return null;
   switch (e.code) {
