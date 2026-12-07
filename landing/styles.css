@@ -2,7 +2,7 @@
   --bg: #05070d;
   --ink: #f2f5fb;
   --muted: #8d95a9;
-  --faint: #5b6378;
+  --faint: #7a8399;   /* AA: 5.3:1 on bg, 5.1:1 on dialog (was #5b6378, 3.36:1) */
   --line: rgba(255, 255, 255, 0.08);
   --peri: #8ea4f5;
   --peri-hi: #b9c7ff;

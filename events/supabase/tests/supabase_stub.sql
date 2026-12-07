@@ -1,8 +1,14 @@
 -- Minimal stand-in for the parts of Supabase the migration relies on.
 -- Used only by the local test runner; never run this against Supabase.
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
+-- Roles are cluster-wide; skip them when stubbing a second database.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    create role anon nologin;
+    create role authenticated nologin;
+    create role service_role nologin bypassrls;
+  end if;
+end $$;
 create schema auth;
 create schema extensions;
 grant usage on schema public, extensions, auth to anon, authenticated, service_role;
