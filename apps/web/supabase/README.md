@@ -8,13 +8,13 @@
 
 The interface is specified in [`docs/V1_API_CONTRACT.md`](../../../docs/V1_API_CONTRACT.md)
 (owner decisions D1–D10; §6 lists the implementation details the frontend relies on;
-§7 is milestone 4, P1–P8, implemented by migrations 0007–0011).
+§7 is milestone 4, P1–P8, implemented by migrations 0007–0012).
 The design background is `docs/COMMERCIAL_ARCHITECTURE.md` §3–§9.
 
 ```
-migrations/   20261207000001_foundation … 000011_m4_account   (Supabase CLI naming; each runs in a transaction)
+migrations/   20261207000001_foundation … 000012_m4_routing_config   (Supabase CLI naming; each runs in a transaction)
 rollbacks/    one .down.sql per migration (pre-launch only; never picked up by the CLI)
-seed/         synthetic.sql: 60 fictional people, 2 orgs, 8 communities (local/dev only)
+seed/         synthetic.sql: 60 fictional people, 2 orgs, 8 communities (local/dev only; deterministic: md5-derived ids, hashed edge values)
 tests/        run.sh + Supabase stub + SQL tests + concurrency + perf
 ```
 
@@ -47,7 +47,7 @@ Needs PostgreSQL 15+ binaries (`initdb`, `pg_ctl`, `psql`; defaults to the newes
 4. runs each `tests/sql/*.sql` in a fresh copy of the database
    (`01_grants`, `02_privacy`, `03_routing`, `04_ledger`, `05_intros`, and for
    milestone 4 `06_m4_consent`, `07_m4_notifications`, `08_m4_moderation_orgs`,
-   `09_m4_corrections`, `10_m4_account`);
+   `09_m4_corrections`, `10_m4_account`, `11_m4_routing_config`);
 5. loads the synthetic seed and runs `app.reconcile()`;
 6. runs `tests/concurrency.sh` (parallel psql sessions);
 7. runs `tests/perf.sh` (prints p50/p95, never fails on timing).
@@ -173,7 +173,8 @@ intermediary (e.g. 50 over 3 → 18/16/16).
   Unknown comfort uses `unknown_comfort` (a penalty). The karma term applies only to
   intermediaries and config validation caps `w_k·cap ≤ 0.2`, i.e. ≤ ±0.05 on `hop_p`.
 - **Diversity**: in score order, an alternate is kept only if, against every kept
-  route, it differs in the first intermediary or shares ≤ 50% of intermediaries.
+  route, it differs in the first intermediary or shares at most `diversity_max_shared` of
+  intermediaries (routing_config key, 0–1, default 0.5 when absent; read from config since 0012).
 - **Output**: people (public profiles), hops with qualitative reasons, intermediary
   count, a `likelihood_band`, price and funding options. No scores, no ratings, no
   consent flags. What-if overrides apply to the caller's own edges only and are never
@@ -346,10 +347,10 @@ Preferred, with the Supabase CLI and a **scoped** access token (limited to this 
 cd apps/web
 supabase login                                   # scoped token
 supabase link --project-ref <pipeline-v1-ref>    # if it asks for config.toml, run `supabase init` here first
-supabase db push --dry-run                       # lists the 11 migrations; check nothing else
+supabase db push --dry-run                       # lists the 12 migrations; check nothing else
 supabase db push
 ```
-Or in the SQL editor: paste each file in `migrations/` **in order** (0001 → 0011). Each
+Or in the SQL editor: paste each file in `migrations/` **in order** (0001 → 0012). Each
 runs in its own transaction and aborts without changes if it detects Pipeline
 Experiment, Events or landing tables. Do not run anything from `rollbacks/` or `seed/`
 on a project with real users.

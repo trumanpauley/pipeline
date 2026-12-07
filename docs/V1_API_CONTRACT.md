@@ -160,7 +160,7 @@ The weights come from `routing_config`. The karma term has a bounded influence o
 
 **Search:**
 - at most 3 intermediaries;
-- returns up to `p_limit` diverse routes, where alternates must differ in the first intermediary or share at most 50% of their nodes.
+- returns up to `p_limit` diverse routes, where alternates must differ in the first intermediary or share at most `diversity_max_shared` of their nodes (`routing_config`, 0–1, default 0.5).
 
 The returned `likelihood_band` buckets `route_p`. **Raw scores never leave the server.**
 
@@ -305,7 +305,7 @@ interface OrgPolicy { enabled: boolean; per_member_cap: number; period: 'month' 
 New uses of existing codes only. `account_delete` and `account_export` are rate limited (`rate_limited`).
 
 ### Implementation notes (v0.3, database)
-Where `apps/web/supabase/` (migrations 0007–0011) settles something §7 left open:
+Where `apps/web/supabase/` (migrations 0007–0012) settles something §7 left open:
 
 - **Status `closed` is stored**, not only displayed: an intro closed because a
   not-yet-reached hop lost consent, or because an intermediary/target deleted their
