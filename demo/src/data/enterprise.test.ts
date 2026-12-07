@@ -10,6 +10,7 @@ const { SPONSOR_ID } = await import('./ledger');
 const { JOHN_ID, PEOPLE_BY_ID } = await import('./people');
 const { derive, FRESH, reserveRequest, resolveRequest } = await import('../lib/karmaCore');
 const { introDraft } = await import('../components/IntroSheet');
+const { pickRouteOptions, activeRouteKey, askFor, routeKey, routeThrough } = await import('./routeOptions');
 
 const key = (p: string[]) => p.join('>');
 
@@ -85,5 +86,30 @@ describe('intro draft (enterprise)', () => {
   });
   it('is addressed from Morgan’s world', () => {
     expect(PEOPLE_BY_ID[JOHN_ID].name).toBe('Morgan Ellis');
+  });
+});
+
+describe('route options (enterprise)', () => {
+  it('offers all three scripted routes for the CFO search, Priya recommended', () => {
+    const options = pickRouteOptions(routesTo(SCRIPTED_TARGET));
+    expect(options.map(routeKey)).toEqual(['john>priya>calloway', 'john>david>calloway', 'john>james>sarah>calloway']);
+    expect(routeThrough(options[0].path)).toEqual(['Northgate', 'Meridian Financial']);
+  });
+
+  it('picking the two-introduction route asks James first, names Sarah, and doubles the price', () => {
+    const options = pickRouteOptions(routesTo(SCRIPTED_TARGET));
+    const top = routeKey(options[0]);
+    const active = activeRouteKey(options, { key: routeKey(options[2]), top });
+    const ask = askFor(options.find((o) => routeKey(o) === active)!);
+    expect(ask).toEqual({ kind: 'intro', via: ['james', 'sarah'], price: 2 * ENTERPRISE_INTRO_PRICE });
+    expect(introDraft(SCRIPTED_TARGET, ask.via).startsWith('Hi James,')).toBe(true);
+  });
+
+  it('a comfort update that reroutes moves the active route to the new recommendation', () => {
+    const before = pickRouteOptions(enterpriseRoutes());
+    const pick = { key: routeKey(before[2]), top: routeKey(before[0]) };
+    const after = pickRouteOptions(enterpriseRoutes({ priya: { kind: 'rated', value: 0 }, david: { kind: 'rated', value: 100 } }));
+    expect(after).toHaveLength(3);
+    expect(activeRouteKey(after, pick)).toBe('john>david>calloway');
   });
 });
