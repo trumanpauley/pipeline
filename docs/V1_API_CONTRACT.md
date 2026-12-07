@@ -173,8 +173,8 @@ The returned `likelihood_band` buckets `route_p`. **Raw scores never leave the s
 3. A unique `idempotency_key` per transaction: no double rewards, no double refunds.
 4. An intro holds once, and then either settles or refunds exactly once (a state machine under `FOR UPDATE`).
 5. `karma_entries` is append-only: no UPDATE or DELETE grants, plus a trigger that raises.
-6. Lifetime earned = the sum of positive `counts_as_earned` entries to the user's account. It never decreases.
-7. Reconciliation: Σ all entries = 0, and the escrow balance = Σ open holds.
+6. *(amended v0.3, P3)* Lifetime earned = the sum of all `counts_as_earned` entries to the user's account. Spending, holds, dispute clawbacks and forfeits never reduce it; only a staff `correction` txn may post negative `counts_as_earned` entries (enforced by trigger, checked by reconcile).
+7. Reconciliation: Σ all entries = 0, and the escrow balance = Σ open holds. *(v0.3)* Receivable accounts hold only debt (balance ≤ 0).
 
 ---
 
@@ -303,3 +303,47 @@ interface OrgPolicy { enabled: boolean; per_member_cap: number; period: 'month' 
 
 ### Errors
 New uses of existing codes only. `account_delete` and `account_export` are rate limited (`rate_limited`).
+
+### Implementation notes (v0.3, database)
+Where `apps/web/supabase/` (migrations 0007–0011) settles something §7 left open:
+
+- **Status `closed` is stored**, not only displayed: an intro closed because a
+  not-yet-reached hop lost consent, or because an intermediary/target deleted their
+  account, has status `closed` (always refunded, `intro_closed` notice). `declined` is
+  still stored as `declined` and mapped to `closed` for everyone but the decliner.
+  `intro_history` lists intros the caller has *reached* (an intermediary sees an
+  intro only once it has been forwarded to them).
+- **`Notification.id`** is a public uuid (the internal row id is never exposed).
+  `notifications_mark_read` ignores ids that are not the caller's and rejects more
+  than 500 ids (`invalid_input`).
+- **Rejecting a join request** deletes the pending membership; the user may ask again.
+- **`OrgPolicy.period`**: `org_policy_set` accepts `month`/`quarter`/`year` only;
+  existing `week` rows stay valid and are honoured by caps. `OrgSummary.my_role`
+  includes `owner`. In `OrgAdminOverview`, `intros_this_period` counts org-funded
+  intros only, `closed` = declined + closed + cancelled, and `spent_this_period`
+  excludes refunded holds; `budget` is null with no policy and no org account.
+- **Handles starting `deleted-`** are reserved for tombstones (`invalid_input`).
+- **Rate limits**: `account_exports_per_day` and `account_deletes_per_hour` are read
+  from `economy_config.rate_limits` and default to 5 while v1 lacks them.
+- **Corrections and debt**: repayment takes only from *earned* credits (settlement
+  shares, bonuses); grants and refunds are never used to repay. An upheld dispute on a
+  completed intro claws back each share (balance first, the rest as debt) and leaves
+  lifetime unchanged; only `karma_correction` lowers lifetime, and it does not re-take
+  what a dispute already reclaimed. `KarmaSummary.recent` may contain kind
+  `correction` ("Correction after review").
+- **Deletion**: the user's open disputes are withdrawn; disputes others opened stay
+  open for staff. Free text naming the user (name and each word of it, handle,
+  headline, email) is redacted in other people's messages, notes, dispute reasons, txn
+  reasons and audit details; the user's own messages are removed. Debt is written off
+  with the forfeited balance. Lifetime history stays on the (undiscoverable) tombstone.
+  A delete of the `auth.users` row by any route erases first (trigger). If the
+  database owner may not delete from `auth.users`, `account_delete` still erases,
+  returns `{ deleted: true }` and audits `auth_user_deleted {deleted:false}`; an Edge
+  Function must then remove the auth user (see `apps/web/supabase/README.md`). A
+  deleted user's still-valid JWT gets `not_authenticated` (or `forbidden` while only
+  the profile is erased) from every RPC.
+- **Export** also contains the account email, the debt account's entries, disputes the
+  caller opened and their staff role.
+- **Route reasons** (§6): reasons are distinct per hop and a community or org name is
+  used at most once per route; a hop with nothing shared reads "Connected on Pipeline".
+
