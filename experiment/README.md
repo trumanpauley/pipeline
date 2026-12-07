@@ -159,7 +159,13 @@ project still works if you have to.
 
 1. **SQL Editor, new project:** paste all of `supabase/setup.sql` and click **Run**. It's every
    migration below in one file and one transaction, so it either installs completely or changes
-   nothing. (Regenerate it with `sh scripts/build-setup-sql.sh` after adding a migration.)
+   nothing. (Regenerate it with `sh scripts/build-setup-sql.sh` after adding a migration;
+   `sh scripts/build-setup-sql.sh --check` exits non-zero if the committed file is stale.)
+
+   > **`setup.sql` is for fresh, empty projects only. Never run it against production** (or any
+   > project that already has data). It re-runs every migration, including 023, which resets the
+   > Pipeline Challenge leaderboard allowlist (`v_allowed`) to empty and silently unpublishes every
+   > community. Rollback files in `supabase/rollback/` are never part of it.
 
    **SQL Editor, existing project:** paste and run, in order, `supabase/migrations/001_experiment_schema.sql`,
    `002_anonymous_onboarding.sql`, `003_share_tracking.sql`, `004_phone_ready.sql` and
@@ -168,8 +174,10 @@ project still works if you have to.
    `010_multi_experiment.sql`, `011_early_access.sql`, `012_connection_strength_abc.sql` and
    `013_copy_safe_name_check.sql`, `014_community_onboarding.sql` and
    `015_optional_relationship_question.sql`, `016_invitation_sharing.sql` and
-   `017_waitlist_overview.sql`, `018_launch_updates.sql`, `019_broadcast_links.sql`, `020_broadcast_sender_name.sql` and `021_abc_v2.sql`. If you've already run some,
-   run only the ones after them.
+   `017_waitlist_overview.sql`, `018_launch_updates.sql`, `019_broadcast_links.sql`, `020_broadcast_sender_name.sql` and `021_abc_v2.sql`, then
+   `023_pipeline_challenge.sql`, `024_direct_broadcast_links.sql` and `025_group_requests.sql`
+   (there is no 022). If you've already run some, run only the ones after them. Don't re-run 023
+   once communities are published: it resets the leaderboard allowlist.
    (013 matters if you pasted 005 or `setup.sql` from a browser: that can drop invisible
    characters and break every name check with "invalid regular expression".)
 2. **Make yourself an admin:**
