@@ -1,0 +1,51 @@
+# Pipeline CI: landing and events (shared checks). Other apps have their own ci-*.yml.
+# Runs on pull requests and on pushes to main and claude/** branches.
+# It never deploys and never contacts a real Supabase project (all databases are local).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  landing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node landing/test/challenge-core.test.mjs
+      - name: Validate vercel.json files
+        run: for f in landing demo experiment events; do node -e "JSON.parse(require('fs').readFileSync('$f/vercel.json','utf8'))"; done
+
+  events:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: events } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: events/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build (placeholder Supabase values; nothing is contacted)
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - name: Database tests (local PostgreSQL 16 from the runner image)
+        run: |
+          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          npm run test:db

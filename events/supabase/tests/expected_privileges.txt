@@ -1,0 +1,22 @@
+fn accept_invitation(text,text,boolean) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn admin_add_host(uuid,text,text) public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn admin_create_event(text,text,text,text,timestamp with time zone,text,text,text,integer) public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_attending_count(uuid) public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_consents_append_only() public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_invitations_enforce_limit() public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_is_host(uuid) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn event_link_my_guest_rows() public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_my_guest_id(uuid) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn event_new_token() public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn event_verified_email() public=false anon=false authenticated=false service_role=true acl={postgres=X/postgres,service_role=X/postgres}
+fn get_invitation(text) public=false anon=true authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,anon=X/postgres,authenticated=X/postgres}
+fn guest_dashboard(uuid) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn my_events() public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn organizer_create_invitations(uuid,integer) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn organizer_process_removal(uuid,text) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn organizer_set_rsvp_open(uuid,boolean) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn request_data_removal(uuid,text) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn rotate_invitation(uuid) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn set_marketing_consent(uuid,boolean) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+fn set_rsvp_status(uuid,text) public=false anon=false authenticated=true service_role=true acl={postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}
+default_acl role=postgres schema=public type=f acl={service_role=X/postgres}
