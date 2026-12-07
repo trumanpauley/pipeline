@@ -47,6 +47,20 @@ for m in "${MIGRATIONS[@]}"; do
 done
 echo "✓ migrations re-apply cleanly (idempotent)"
 
+# 2b. Rollbacks: down in reverse order leaves no app/api objects; up again works.
+createdb -T v1_template v1_rollback
+for ((i=${#MIGRATIONS[@]}-1; i>=0; i--)); do
+  down="$ROOT/rollbacks/$(basename "${MIGRATIONS[$i]}" .sql).down.sql"
+  [ -f "$down" ] || { echo "✗ missing rollback for $(basename "${MIGRATIONS[$i]}")"; exit 1; }
+  "${PSQL[@]}" -d v1_rollback -f "$down" >/dev/null 2>"$WORK/mig.err" || { cat "$WORK/mig.err"; echo "✗ rollback $(basename "$down")"; exit 1; }
+done
+LEFT="$("${PSQL[@]}" -At -d v1_rollback -c "select count(*) from pg_namespace where nspname in ('app', 'api')")"
+[ "$LEFT" = "0" ] || { echo "✗ rollbacks left the app/api schemas behind"; exit 1; }
+for m in "${MIGRATIONS[@]}"; do
+  "${PSQL[@]}" -d v1_rollback -f "$m" >/dev/null 2>"$WORK/mig.err" || { cat "$WORK/mig.err"; echo "✗ re-apply after rollback $(basename "$m")"; exit 1; }
+done
+echo "✓ rollbacks drop everything in reverse order; migrations apply again afterwards"
+
 # 3. Privilege snapshot: every app/api function, table and schema ACL.
 "${PSQL[@]}" -d v1_template -f "$HERE/privileges_snapshot.sql" > "$WORK/privileges.txt"
 "${PSQL[@]}" -d v1_reapply -f "$HERE/privileges_snapshot.sql" > "$WORK/privileges_reapply.txt"
@@ -55,6 +69,9 @@ diff -u "$HERE/expected_privileges.txt" "$WORK/privileges.txt" \
   || { echo "✗ privileges differ from expected_privileges.txt (UPDATE_SNAPSHOT=1 after review)"; exit 1; }
 diff -u "$WORK/privileges.txt" "$WORK/privileges_reapply.txt" \
   || { echo "✗ re-applying migrations changed privileges"; exit 1; }
+"${PSQL[@]}" -d v1_rollback -f "$HERE/privileges_snapshot.sql" > "$WORK/privileges_rollback.txt"
+diff -u "$WORK/privileges.txt" "$WORK/privileges_rollback.txt" \
+  || { echo "✗ privileges differ after rollback + re-apply"; exit 1; }
 echo "✓ privileges match snapshot ($(grep -c '^fn ' "$WORK/privileges.txt") functions)"
 
 # 4. SQL test files, each in a fresh copy of the template.
