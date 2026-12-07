@@ -121,6 +121,36 @@ language sql security definer set search_path = '' as $$
   from jsonb_array_elements(p_routes) with ordinality y(r, ro)
 $$;
 
+-- The id of the route whose intermediaries' handles join to p_path ('a>b', or '(direct)').
+create function test.route_id(p_routes jsonb, p_path text) returns text
+language sql security definer set search_path = '' as $$
+  select r ->> 'id' from jsonb_array_elements(p_routes) r
+  where coalesce((select string_agg(p ->> 'handle', '>' order by o)
+                  from jsonb_array_elements(r -> 'people') with ordinality x(p, o)), '(direct)') = p_path
+$$;
+
+-- Every object key appearing anywhere in a jsonb document.
+create function test.all_keys(p jsonb) returns text[]
+language sql immutable set search_path = '' as $$
+  with recursive walk(v) as (
+    select p
+    union all
+    select c.value from walk w
+    cross join lateral (
+      select e.value from jsonb_each(case when jsonb_typeof(w.v) = 'object' then w.v else '{}'::jsonb end) e
+      union all
+      select a.value from jsonb_array_elements(case when jsonb_typeof(w.v) = 'array' then w.v else '[]'::jsonb end) a) c)
+  select coalesce(array_agg(distinct k.key), '{}')
+  from walk w cross join lateral jsonb_object_keys(case when jsonb_typeof(w.v) = 'object' then w.v else '{}'::jsonb end) k(key)
+$$;
+
+-- Keys that must never appear in a payload describing other people.
+create function test.leaks_ratings(p jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select test.all_keys(p) && array['comfort', 'closeness', 'band', 'score', 'route_p', 'hop_p', 'z', 'weight',
+                                   'route_consent', 'hidden_from_routing', 'karma_balance', 'balance', 'held']
+$$;
+
 grant usage on schema test to anon, authenticated;
 grant usage on sequence test.assertions to anon, authenticated;
 grant execute on all functions in schema test to anon, authenticated;
