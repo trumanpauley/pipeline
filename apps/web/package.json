@@ -1,0 +1,34 @@
+{
+  "name": "pipeline-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "dev:preview": "VITE_BACKEND=sql-preview vite --port 5190",
+    "dev:local": "VITE_BACKEND=local vite --port 5190",
+    "build": "tsc --noEmit && vite build",
+    "build:preview": "tsc --noEmit && VITE_BACKEND=sql-preview VITE_ALLOW_SYNTHETIC=1 vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:sql": "vitest run src/api/pglite",
+    "preview": "vite preview --port 5191",
+    "test:e2e": "node e2e/preview-journey.mjs && W=390 H=844 TAG=mobile node e2e/preview-journey.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
