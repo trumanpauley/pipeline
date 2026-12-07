@@ -236,3 +236,70 @@ w_trust, w_help, w_karma, karma_cap, bias, hop_penalty, comfort_floor, unknown_c
 max_intermediaries, degree_cap, helpfulness_prior_a/b, band_high, band_medium`. Validation
 rejects `w_karma × karma_cap > 0.2` (the ±0.05 bound). All seeded values are placeholders.
 
+
+---
+
+## 7. Milestone 4 additions (v0.3, binding)
+
+Owner product decisions of 2026-12-07 (milestone 4), provisional and reversible:
+
+| # | Decision | Encoding |
+|---|---|---|
+| P1 | Editing comfort keeps the existing route consent unless the user explicitly changes it | `relationship_set.p_route_consent` defaults to **null = keep**. A brand-new edge with null consent starts `private`. |
+| P2 | Direct connections are free | Direct route price 0 (already v0.2). `new_conversation` stays 0. |
+| P3 | Lifetime karma is a historical contribution metric, but fraudulent rewards are reversible through an auditable correction | Staff-only `app.karma_correction(...)` posts a `correction` txn with **negative** `counts_as_earned` entries. Lifetime earned = Σ counts_as_earned entries, so it falls only through an audited correction. Invariant 6 is amended accordingly. |
+| P4 | Disputes and corrections never create unaccounted karma and never silently take a balance below zero | A clawback takes at most the available balance. The shortfall is recorded as **debt** on a per-user `receivable` account (double-entry, sums to zero), shown privately to the user in `KarmaSummary.debt`, and recovered automatically from that user's future earnings before they become spendable. Reconciliation checks receivables. |
+| P5 | Intermediaries get an introduction history | `api.intro_history` (below). |
+| P6 | Declines stay private | Everyone except the person who declined sees a declined request as status **`closed`**. The requester is told only that it "couldn't go ahead" and that karma was refunded. |
+| P7 | Nobody sees another person's comfort | Unchanged (D5). Export returns only the caller's own ratings. |
+| P8 | One configurable karma policy per organization | Unchanged schema (one `org_karma_policies` row per org), editable by org admins via `api.org_policy_set`. |
+| — | No real-money karma purchases | Not implemented. |
+
+### Types (additions)
+```ts
+type IntroStatus = /* v0.2 values */ | 'closed';     // what non-decliners see for 'declined' (P6)
+interface MyProfile { /* … */ onboarding_complete: boolean }   // now stored, set by profile_complete_onboarding
+interface Community { /* … */ my_routable: boolean | null }    // null when not a member
+interface KarmaSummary { /* … */ debt: number }               // private; 0 normally (P4)
+interface Notification { id: UUID; kind: NotificationKind; created_at: string; read_at: string | null;
+  intro_id: UUID | null; community_id: UUID | null; org_id: UUID | null;
+  title: string; body: string }   // plain copy, no private data, no names of decliners
+type NotificationKind = 'intro_received' | 'intro_forwarded_to_you' | 'intro_accepted' | 'intro_completed'
+  | 'intro_closed' | 'intro_expired' | 'intro_reward' | 'intro_refund' | 'dispute_opened' | 'dispute_resolved'
+  | 'join_request' | 'join_approved' | 'karma_correction';
+interface JoinRequest { user: PublicProfile; requested_at: string }
+interface OrgSummary { id: UUID; name: string; slug: string; kind: 'university' | 'enterprise' | 'other';
+  my_role: 'member' | 'admin' | 'owner' }
+interface OrgAdminOverview { org: OrgSummary; member_count: number;
+  communities: { id: UUID; name: string; member_count: number; pending_requests: number }[];
+  budget: { balance: number; spent_this_period: number; period: string } | null;
+  policy: OrgPolicy | null;
+  intros_this_period: { requested: number; completed: number; closed: number; expired: number } }  // aggregates only
+interface OrgPolicy { enabled: boolean; per_member_cap: number; period: 'month' | 'quarter' | 'year';
+  max_price_per_request: number | null; eligible_community_ids: UUID[] }
+```
+
+### RPCs (additions; all authenticated, `api` schema, same conventions as §1)
+| RPC | Args | Returns | Notes |
+|---|---|---|---|
+| `api.profile_complete_onboarding` | — | `MyProfile` | Requires a profile and ≥1 active or pending community; sets `onboarding_complete`. Idempotent. |
+| `api.relationship_set` | as v0.2, `p_route_consent text default null` | `Relationship` | **P1:** null keeps the current consent. |
+| `api.relationship_set_consent` | as v0.2 | `Relationship` | Revocation (`'private'`) takes effect **immediately** for every new `routes_find` / `intro_request`. In-flight intros already past that hop are unaffected; a not-yet-reached hop over a revoked edge makes the intro `closed` with a refund at the next transition or expiry sweep. |
+| `api.intro_history` | `p_limit int default 50, p_before timestamptz default null` | `IntroRequest[]` | Every intro the caller took part in, any role, including ones an intermediary already forwarded. D10 redaction applies; P6 status mapping applies. |
+| `api.notifications_list` | `p_limit int default 50, p_before timestamptz default null` | `Notification[]` | Caller's own only. |
+| `api.notifications_unread_count` | — | `{ unread: number }` | |
+| `api.notifications_mark_read` | `p_ids uuid[] default null` | `{ unread: number }` | null = all. |
+| `api.community_join_requests` | `p_community_id uuid` | `JoinRequest[]` | Moderators/owners of the community, or admins of its org; else `forbidden`. |
+| `api.community_join_decide` | `p_community_id uuid, p_user uuid, p_approve boolean` | `void` | Approve → active + `join_approved` notification. Reject → removed silently (no notification). |
+| `api.org_list_mine` | — | `OrgSummary[]` | |
+| `api.org_admin_overview` | `p_org_id uuid` | `OrgAdminOverview` | Org admins/owners only. **Aggregates only:** never members' relationships, comfort, balances or individual intros. |
+| `api.org_members` | `p_org_id uuid, p_limit int default 50, p_offset int default 0` | `(PublicProfile & { role })[]` | Org admins/owners only. |
+| `api.org_policy_set` | `p_org_id uuid, p_policy jsonb` | `OrgPolicy` | Org admins/owners only; validated; audited. |
+| `api.account_export` | — | `jsonb` | Everything held about the caller: profile (incl. private), memberships, **own** outgoing relationships with own ratings, intros as participant (D10-redacted), karma transactions and entries on own account, notifications, consent history. Never other people's ratings. Rate limited. |
+| `api.account_delete` | `p_confirm_handle text` | `{ deleted: true }` | Must equal the caller's handle (`invalid_input`). Atomically: cancels/closes every open intro the caller is part of **with refunds**; deletes all relationship edges **from and to** the caller, memberships, notifications, private profile data and staff/org roles; replaces the public profile with a tombstone (no name, handle, headline or photo) kept only so ledger rows stay valid; writes an audit row without personal data; finally deletes the `auth.users` row. Karma balance is forfeited to the system account (audited). Irreversible. |
+
+### Internal (not granted to clients)
+`app.karma_correction(p_txn_id uuid, p_reason text, p_staff uuid)` (P3/P4), `app.notify(...)`.
+
+### Errors
+New uses of existing codes only. `account_delete` and `account_export` are rate limited (`rate_limited`).
