@@ -727,11 +727,12 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
   }
 }
 
-/* ---------- mobile chrome never covers content (DESIGN.md §5, §10) ----------
-   The demo pill and Demo button float at the bottom, so pages reserve room for them to scroll clear. While the
-   tour offer is showing it docks just above them, one line tall, and the page reserves room for it too. */
+/* ---------- floating demo chrome never covers content (DESIGN.md §5, §10) ----------
+   The demo pill and Demo button float at the bottom, so pages reserve room for them to scroll clear, plus room for
+   the tour offer while it shows. On phones the offer docks just above them, one line tall. */
+.proto { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+body:has(.welcome) .proto { padding-bottom: calc(148px + env(safe-area-inset-bottom)); }
 @media (max-width: 700px) {
-  .proto { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   body:has(.welcome) .proto { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
   .welcome { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 40px); padding: 8px 6px 8px 10px; border-radius: 16px; }
   .welcome .fine { display: none; }
