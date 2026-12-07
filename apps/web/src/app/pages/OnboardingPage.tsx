@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import type { MyProfile, PublicProfile, Visibility } from '../../api/types';
-import { errorText, useApi, useBackend, useMutation, useQuery } from '../../lib/backend';
+import { useApi, useBackend, useMutation, useQuery } from '../../lib/backend';
 import { firstName } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
 import { BANDS, comfortQuestion } from '../../core/comfort';
 import { Avatar, ErrorLine, Icon, LocalBackendNotice, Logo, Segmented, Spinner } from '../../components/ui';
+import { ApiErrorLine } from '../ErrorNotice';
+import { errorCopy } from '../errors';
 import { hueFor } from '../hues';
 import { joinLabel } from './CommunityPage';
-import { CONSENT_LABEL } from './YouPage';
+import { CONSENT_ALWAYS, CONSENT_LABEL, consentExplain } from '../consent';
 
 const STEPS = ['Profile', 'Communities', 'Your people'];
 const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
@@ -68,7 +70,7 @@ function ProfileStep({ email, onDone }: { email: string; onDone: () => void }) {
         <Segmented label="Who can find you" value={disc} onChange={setDisc} options={[{ value: 'community', label: 'My communities' }, { value: 'network', label: 'Anyone on Pipeline' }, { value: 'private', label: 'Nobody yet' }]} />
         <span className="field-hint">Nobody can find you until you choose. Your relationships stay private either way, and you can change this any time.</span>
       </fieldset>
-      <ErrorLine text={errorText(err)} />
+      <ApiErrorLine error={err} ctx="profile" />
       <div className="onb-actions"><span /><button className="btn btn-primary" disabled={busy || !name.trim() || h.length < 3}>Continue <Icon name="arrow" size={16} /></button></div>
     </form>
   );
@@ -94,12 +96,13 @@ function CommunitiesStep({ onBack, onDone }: { onBack?: () => void; onDone: () =
               <span className="row-main"><span className="row-title"><span>{c.name}</span></span><span className="row-sub">{c.member_count} members{c.join_policy === 'domain' ? ' · verified email' : c.join_policy === 'request' ? ' · by request' : ''}</span></span>
               {c.my_status
                 ? <span className={`status ${c.my_status === 'active' ? 'status-good' : 'status-warm'}`}>{c.my_status === 'active' ? 'Joined' : 'Requested'}</span>
-                : <button type="button" className="btn btn-secondary btn-dense" disabled={busy} onClick={() => join(c.id)}>{joinLabel(c)}</button>}
+                : <button type="button" className="btn btn-secondary btn-dense" disabled={busy} aria-label={`${joinLabel(c)}: ${c.name}`} onClick={() => join(c.id)}>{joinLabel(c)}</button>}
             </div>
           </li>
         ))}
       </ul>
-      <ErrorLine text={err?.code === 'forbidden' ? 'That community needs a verified email from its organisation.' : errorText(err)} />
+      {(list.data ?? []).some((c) => c.my_status === 'pending') && <p className="hold-note"><Icon name="clock" size={15} />Requests are reviewed by each community’s moderators. You can carry on now; you’ll be told when you’re in.</p>}
+      <ApiErrorLine error={err} ctx="join" />
       <div className="onb-actions">
         {onBack ? <button type="button" className="btn btn-ghost" onClick={onBack}>Back</button> : <span />}
         <button type="button" className="btn btn-primary" disabled={!joined} onClick={onDone}>Continue <Icon name="arrow" size={16} /></button>
@@ -129,14 +132,16 @@ function PeopleStep({ onBack }: { onBack: () => void }) {
   const pick = (id: string) => picks[id] ?? { comfort: null, consent: bulk };
   const rated = Object.entries(picks).filter(([, p]) => p.comfort !== null);
 
-  const finish = async () => {
+  // Saves the people picked (consent is an explicit choice per person here), then marks onboarding complete (v0.3).
+  const finish = async (save: boolean) => {
     setBusy(true); setErr(null);
     try {
-      for (const [id, p] of rated) await api.relationshipSet(id, p.comfort, null, p.consent);
+      if (save) for (const [id, p] of rated) await api.relationshipSet(id, p.comfort, null, p.consent);
+      await api.profileCompleteOnboarding();
       invalidate();
       navigate('/app', { replace: true });
-    } catch {
-      setErr('Some of those didn’t save. Try again.');
+    } catch (e) {
+      setErr(e instanceof Error && 'code' in e ? errorCopy(e as never, 'profile') : 'Some of those didn’t save. Try again.');
     } finally { setBusy(false); }
   };
 
@@ -147,12 +152,13 @@ function PeopleStep({ onBack }: { onBack: () => void }) {
         <p className="muted">Pick a few people and how comfortable you’d feel asking each for help. <span className="t-strong">Only you can see this</span>, and nobody is told how you answered.</p>
       </div>
       <div className="bulk">
-        <span className="small"><span className="t-strong">Routes through my relationships:</span> applies to everyone below unless you change one.</span>
+        <span className="small"><span className="t-strong">Who may be routed through the people you add</span>: applies to everyone below unless you change one. {consentExplain(bulk)}</span>
         <Segmented size="sm" label="Default route consent" value={bulk} onChange={(v) => { setBulk(v); setPicks((ps) => Object.fromEntries(Object.entries(ps).map(([k, p]) => [k, { ...p, consent: v }]))); }}
           options={(['private', 'community', 'network'] as Visibility[]).map((v) => ({ value: v, label: CONSENT_LABEL[v] }))} />
       </div>
       {members.loading && !members.data && <Spinner />}
-      {people.length === 0 && !members.loading && <p className="muted">Once your communities are approved, people from them will appear here.</p>}
+      {people.length === 0 && !members.loading && <p className="muted">Once a community approves you, people from it appear here. You can also add people later from search.</p>}
+      <p className="small faint"><Icon name="lock" size={12} /> {CONSENT_ALWAYS}</p>
       {people.map((p) => {
         const cur = pick(p.id);
         const first = firstName(p.display_name);
@@ -185,8 +191,8 @@ function PeopleStep({ onBack }: { onBack: () => void }) {
       <div className="onb-actions">
         <button type="button" className="btn btn-ghost" onClick={onBack}>Back</button>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => navigate('/app', { replace: true })}>Skip for now</button>
-          <button type="button" className="btn btn-primary" disabled={busy || rated.length === 0} onClick={finish}>Finish{rated.length ? ` · ${rated.length}` : ''}</button>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => finish(false)}>Skip for now</button>
+          <button type="button" className="btn btn-primary" disabled={busy || rated.length === 0} onClick={() => finish(true)}>Finish{rated.length ? ` · ${rated.length}` : ''}</button>
         </div>
       </div>
     </div>

@@ -7,8 +7,10 @@ import { Avatar, KarmaMark, Spinner } from '../../components/ui';
 import { NetworkMap } from '../../components/NetworkMap';
 import { useAppData } from '../AppContext';
 import { SearchField } from '../Shell';
+import { LoadProblem } from '../ErrorNotice';
 
-const SUGGESTIONS = ['Tidewater Ventures', 'design lead', 'Lumen Health', 'founder'];
+// Search matches names and headlines, so a role plus a company works ("Partner Tidewater").
+const SUGGESTIONS = ['Partner Tidewater', 'Design lead', 'Lumen Health', 'Founder', 'Climate investor'];
 
 /** /app: search plus your network map (ego view). */
 export function SearchPage() {
@@ -16,7 +18,10 @@ export function SearchPage() {
   const people = useMemo(() => relationships.filter((r) => !r.hidden_from_routing).map((r) => r.person), [relationships]);
   return (
     <div className="workspace">
-      <div className="mobile-search"><SearchField autoFocus /></div>
+      <div className="mobile-search">
+        <SearchField autoFocus />
+        {!query.trim() && <Suggestions className="mobile-suggest" />}
+      </div>
       <section className="map-area" aria-label="Your network">
         <NetworkMap you={me} background={people} label={`Your network: you and ${people.length} people you have classified`}
           onSelectPerson={(id) => { const p = people.find((x) => x.id === id); if (p) navigate(`/app/p/${p.handle}`); }} />
@@ -31,16 +36,22 @@ export function SearchPage() {
 }
 
 function EmptySearch() {
-  const { setQuery } = useAppData();
   return (
     <div className="panel-section">
       <h1 className="t-title">Who would you like to meet?</h1>
       <p className="muted measure">Search for a person, company or role. Pipeline shows warm routes through people you know, and you choose who to ask.</p>
-      <div className="suggest" aria-label="Try a search">
-        {SUGGESTIONS.map((s) => <button key={s} type="button" className="chip" onClick={() => setQuery(s)}>{s}</button>)}
-      </div>
-      <p className="small faint"><span className="only-lg">Press / to search from anywhere.</span></p>
+      <Suggestions />
+      <p className="small faint">Search reads names and headlines, so a role and a company together work well. <span className="only-lg">Press / to search from anywhere.</span></p>
     </div>
+  );
+}
+
+function Suggestions({ className = '' }: { className?: string }) {
+  const { setQuery } = useAppData();
+  return (
+    <ul className={`suggest ${className}`} aria-label="Try a search">
+      {SUGGESTIONS.map((s) => <li key={s}><button type="button" className="chip" onClick={() => setQuery(s)}>{s}</button></li>)}
+    </ul>
   );
 }
 
@@ -67,8 +78,12 @@ function Results() {
         <span className="small faint" aria-live="polite">{!ok ? '' : res.loading && !res.data ? <Spinner label="Searching" /> : `${list.length} ${list.length === 1 ? 'match' : 'matches'}`}</span>
       </div>
       {!ok && <p className="small faint">Type at least two letters.</p>}
-      {ok && list.length === 0 && !res.loading && (
-        <div className="empty"><p>No one visible to you matches “{q}”.</p><p className="small faint">People only appear when they share a community with you or are open to everyone on Pipeline.</p></div>
+      {res.error && <LoadProblem error={res.error} onRetry={res.reload} what="Search results" />}
+      {ok && list.length === 0 && !res.loading && !res.error && (
+        <div className="empty">
+          <p>No one visible to you matches “{q}”.</p>
+          <p className="small faint">Try fewer words, or a role and a company (“Partner Tidewater”). People appear only when they share a community with you or are open to everyone on Pipeline.</p>
+        </div>
       )}
       <ul className="rows search-results-list" id="search-results" onKeyDown={onKey}>
         {list.map((p) => <li key={p.id}><PersonRow person={p} /></li>)}

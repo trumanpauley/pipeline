@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Eye, EyeOff, Inbox, Lock, LogOut, Mail, Search, Send, Undo2, User, Users, X, Zap,
+  ArrowLeft, ArrowRight, Bell, Building2, Check, ChevronRight, CircleHelp, Clock, Download, Eye, EyeOff, Inbox, Lock, LogOut, Mail, Search, Send,
+  ShieldCheck, Trash2, Undo2, User, UserPlus, Users, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
 import type { PublicProfile } from '../api/types';
@@ -9,6 +10,7 @@ import { fmt, initials } from '../lib/hooks';
 const ICONS = {
   x: X, search: Search, check: Check, send: Send, users: Users, user: User, inbox: Inbox, lock: Lock, eye: Eye, eyeoff: EyeOff,
   arrow: ArrowRight, back: ArrowLeft, chevron: ChevronRight, clock: Clock, refund: Undo2, help: CircleHelp, mail: Mail, logout: LogOut, zap: Zap,
+  bell: Bell, building: Building2, download: Download, shield: ShieldCheck, trash: Trash2, userplus: UserPlus,
 } satisfies Record<string, LucideIcon>;
 export type IconName = keyof typeof ICONS;
 

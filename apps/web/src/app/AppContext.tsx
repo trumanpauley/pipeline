@@ -6,6 +6,8 @@ export interface AppData {
   communities: Community[];
   relationships: Relationship[];
   inbox: IntroRequest[];
+  /** Unread notifications (v0.3), shown as the one badge on the bell. */
+  unread: number;
   query: string;
   setQuery: (q: string) => void;
   toast: (msg: string) => void;

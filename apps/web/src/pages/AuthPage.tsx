@@ -3,6 +3,7 @@ import { useBackend } from '../lib/backend';
 import { Link, navigate } from '../lib/router';
 import { ErrorLine, Icon, LocalBackendNotice, Logo } from '../components/ui';
 import { RouteIllustration } from '../components/Illustration';
+import { safeNext } from '../app/errors';
 
 function GoogleG() {
   return (
@@ -26,15 +27,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [err, setErr] = useState<string | null>(null);
   const emailId = useId();
   const codeId = useId();
+  // After an expired session, sign-in returns to the page you were on (only in-app paths are accepted).
+  const [next] = useState(() => safeNext(new URLSearchParams(window.location.search).get('next')) ?? '/app');
+  const returning = next !== '/app';
 
-  useEffect(() => { if (session) navigate('/app', { replace: true }); }, [session]);
+  useEffect(() => { if (session) navigate(next, { replace: true }); }, [session]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true); setErr(null);
     try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : 'Something went wrong. Try again.'); } finally { setBusy(false); }
   };
   const sendCode = (e: FormEvent) => { e.preventDefault(); run(async () => { await auth.sendEmailOtp(email); setStage('code'); }); };
-  const verify = (e: FormEvent) => { e.preventDefault(); run(async () => { await auth.verifyEmailOtp(email, code); navigate('/app', { replace: true }); }); };
+  const verify = (e: FormEvent) => { e.preventDefault(); run(async () => { await auth.verifyEmailOtp(email, code); navigate(next, { replace: true }); }); };
 
   const signup = mode === 'signup';
   return (
@@ -53,8 +57,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <div className="page-head">
             <h1 className="t-title">{signup ? 'Create your Pipeline account' : 'Welcome back'}</h1>
             <p className="muted">{signup ? 'Use your university or work email to join your communities automatically.' : 'Sign in to find warm routes to anyone.'}</p>
+            {returning && !signup && <p className="hold-note" role="status"><Icon name="clock" size={15} />Your session ended. Sign in again and you’ll be back where you were.</p>}
           </div>
-          <button type="button" className="btn btn-google btn-block" disabled={busy} onClick={() => run(async () => { await auth.signInWithGoogle(); if (auth.kind === 'local') navigate('/app', { replace: true }); })}>
+          <button type="button" className="btn btn-google btn-block" disabled={busy} onClick={() => run(async () => { await auth.signInWithGoogle(); if (auth.kind === 'local') navigate(next, { replace: true }); })}>
             <GoogleG /> Continue with Google
           </button>
           {auth.kind === 'local' && <p className="small faint">On the local backend, Google signs you in as the synthetic persona Jordan Lee.</p>}

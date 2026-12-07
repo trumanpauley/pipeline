@@ -25,9 +25,11 @@ export function timelineSteps(i: IntroRequest): Step[] {
     { label: `${targetFirst} agrees to ${direct ? 'talk' : 'an intro'}`, sub: stage === 1.5 ? `With ${targetFirst} now` : undefined, state: stage >= 2 ? 'done' : stage === 1.5 || (direct && stage >= 0) ? 'now' : 'todo' },
     { label: direct ? 'Connected' : 'Introduced', sub: i.price === 0 ? undefined : stage >= 3 ? 'Karma went to the people who helped' : 'Karma is paid only now', state: stage >= 3 ? 'done' : stage === 2 ? 'now' : 'todo' },
   ];
-  if (i.status === 'declined' || i.status === 'expired' || i.status === 'cancelled') {
-    const what = i.status === 'declined' ? 'Not available right now' : i.status === 'expired' ? 'Expired' : 'Cancelled';
-    return [base[0], { label: what, sub: i.price > 0 ? `${i.price} karma refunded in full` : 'Nothing was held', state: 'stop' }];
+  // P6: the requester sees 'closed' for a decline and is never told by whom or at which step.
+  if (i.status === 'declined' || i.status === 'closed' || i.status === 'expired' || i.status === 'cancelled') {
+    const what = i.status === 'expired' ? 'Expired before it was completed' : i.status === 'cancelled' ? 'Cancelled' : 'Couldn’t go ahead';
+    const when = i.resolved_at ? ` · ${relDays(i.resolved_at)}` : '';
+    return [base[0], { label: what, sub: `${i.price > 0 ? `${i.price} karma refunded in full` : 'Nothing was held'}${when}`, state: 'stop' }];
   }
   if (i.status === 'disputed') base.push({ label: 'Under review', sub: 'Pipeline staff are looking into it', state: 'now' });
   if (stage < 3 && stage >= 0) { const last = base[base.length - 1]; last.sub = last.sub ? `${last.sub} · expires ${relDays(i.expires_at)}` : `Expires ${relDays(i.expires_at)}`; }

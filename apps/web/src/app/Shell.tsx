@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Compass, Inbox, Search, UserRound, Users } from 'lucide-react';
+import { Bell, Compass, Inbox, Search, UserRound, Users } from 'lucide-react';
 import { useBackend } from '../lib/backend';
 import { Link, navigate } from '../lib/router';
 import { fmt } from '../lib/hooks';
@@ -13,19 +13,20 @@ import { COMMUNITY_HUES } from './hues';
  */
 export function Shell({ path, children }: { path: string; children: ReactNode }) {
   const { backend } = useBackend();
-  const { me, communities, inbox } = useAppData();
+  const { me, communities, inbox, unread } = useAppData();
   const pending = actionable(inbox);
   const local = backend.kind === 'local';
   const isSearch = path === '/app' || path.startsWith('/app/p/');
   const tabs = [
     { to: '/app', label: 'Search', icon: <Search size={22} strokeWidth={1.75} aria-hidden="true" />, on: isSearch },
     { to: '/app/c', label: 'Communities', icon: <Users size={22} strokeWidth={1.75} aria-hidden="true" />, on: path.startsWith('/app/c') },
-    { to: '/app/intros', label: 'Intros', icon: <Inbox size={22} strokeWidth={1.75} aria-hidden="true" />, on: path === '/app/intros', badge: pending },
-    { to: '/app/you', label: 'You', icon: <UserRound size={22} strokeWidth={1.75} aria-hidden="true" />, on: path === '/app/you' },
+    { to: '/app/intros', label: 'Intros', icon: <Inbox size={22} strokeWidth={1.75} aria-hidden="true" />, on: path.startsWith('/app/intros'), badge: pending },
+    { to: '/app/you', label: 'You', icon: <UserRound size={22} strokeWidth={1.75} aria-hidden="true" />, on: ['/app/you', '/app/privacy'].includes(path) || path.startsWith('/app/org/') },
   ];
 
   return (
     <div className={`shell ${local ? '' : 'no-strip'}`}>
+      <a className="skip-link" href="#main">Skip to content</a>
       {local ? <LocalBackendNotice variant="strip" /> : <span />}
       <header className="app-header">
         <Link to="/app" className="brand" label="Pipeline, search">
@@ -34,6 +35,11 @@ export function Shell({ path, children }: { path: string; children: ReactNode })
         </Link>
         <div className="grow"><div className="header-search"><SearchField /></div></div>
         <div className="right">
+          <Link to="/app/notifications" className="bell-btn" current={path === '/app/notifications'}
+            label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+            <Bell size={20} strokeWidth={1.75} aria-hidden="true" />
+            {unread > 0 && <span className="badge bell-badge" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
+          </Link>
           <Link to="/app/you" className="balance-chip" label={`Your karma balance: ${fmt(me.karma_balance)}. Only you can see this.`}>
             <Icon name="zap" size={14} /><span aria-hidden="true">{fmt(me.karma_balance)}</span>
           </Link>

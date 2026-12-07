@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import type { IntroRequest, MyProfile, PublicProfile, Relationship, Route } from '../api/types';
-import { errorText, useApi, useBackend, useMutation } from '../lib/backend';
+import { useApi, useBackend, useMutation } from '../lib/backend';
 import { firstName, fmt, newKey } from '../lib/hooks';
 import { Link } from '../lib/router';
 import { Avatar, ErrorLine, Icon } from '../components/ui';
+import { errorCopy, useSessionGuard } from './errors';
 import { bandLabel, bandOf } from '../core/comfort';
 import { firstAsk, introDraft, isDirect, priceText, routeSentence } from './routeText';
 import { StatusTimeline } from './StatusTimeline';
@@ -42,24 +43,20 @@ export function IntroComposer({ route, target, me, onBack, onSent, pendingComfor
   const submit = async () => {
     if (pendingComfort) {
       const { rel, value } = pendingComfort;
-      if (!(await saveComfort(rel.person.id, value, rel.closeness, rel.route_consent))) return;
+      // P1: saving comfort keeps the relationship's route consent as it is.
+      if (!(await saveComfort(rel.person.id, value, rel.closeness, null))) return;
     }
     const [account, orgId] = fund.split(':') as ['personal' | 'organization', string | undefined];
     const r = await send(target.id, route.id, text.trim(), account, orgId ?? null, key.current);
     if (r) { setSent(r.value); onSent?.(r.value); invalidate(); }
   };
-  const errText = error?.code === 'consent_required'
-    ? 'This route isn’t available any more. Go back to see the current routes.'
-    : error?.code === 'duplicate_request'
-      ? `You already have an open request to ${firstName(target.display_name)}.`
-    : error?.code === 'rate_limited'
-      ? 'You can’t send another request to this person just yet. Try again later.'
-      : errorText(error ?? saveError);
+  useSessionGuard(error, saveError);
+  const errText = errorCopy(error ?? saveError, 'intro', firstName(target.display_name));
 
   if (sent) {
     const opt = options.find((o) => (o.account === 'personal' ? fund === 'personal' : fund === `organization:${o.org_id}`));
     return (
-      <div className="composer" aria-live="polite">
+      <div className="composer" role="status" aria-live="polite">
         <div className="sent-head">
           <span className="sent-check"><Icon name="check" size={22} stroke={2.2} /></span>
           <h2 className="t-title">Request sent to {first}</h2>
@@ -120,6 +117,8 @@ export function IntroComposer({ route, target, me, onBack, onSent, pendingComfor
       </fieldset>}
       <p className="hold-note"><Icon name="refund" size={15} />{route.price > 0 ? 'Held until the intro is completed, and refunded in full if it isn’t.' : `Free: you already know ${first}, so no karma is held.`}</p>
       <ErrorLine text={errText} />
+      {error?.code === 'consent_required' && <button type="button" className="btn btn-secondary" onClick={onBack}>See current routes</button>}
+      {error?.code === 'duplicate_request' && <Link to="/app/intros" className="btn btn-secondary">Open Intros</Link>}
       <button className="btn btn-primary btn-block" disabled={busy || !fund || !text.trim()}>
         <Icon name="send" size={16} /> Send request <span className="btn-sub">· {priceText(route)}</span>
       </button>
