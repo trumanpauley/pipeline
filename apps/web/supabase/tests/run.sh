@@ -48,11 +48,25 @@ done
 echo "✓ migrations re-apply cleanly (idempotent)"
 
 # 2b. Rollbacks: down in reverse order leaves no app/api objects; up again works.
+# After rolling back migration k, the schema must match "migrations 1..k-1 only"
+# (fingerprint: function bodies, columns, constraints, indexes, triggers, ACLs).
+createdb v1_up_0
+"${PSQL[@]}" -d v1_up_0 -f "$HERE/supabase_stub.sql" >/dev/null
+for ((k=1; k<${#MIGRATIONS[@]}; k++)); do
+  createdb -T "v1_up_$((k-1))" "v1_up_$k"
+  "${PSQL[@]}" -d "v1_up_$k" -f "${MIGRATIONS[$((k-1))]}" >/dev/null 2>"$WORK/mig.err" || { cat "$WORK/mig.err"; exit 1; }
+  "${PSQL[@]}" -d "v1_up_$k" -f "$HERE/schema_fingerprint.sql" > "$WORK/fp_up_$k.txt"
+done
 createdb -T v1_template v1_rollback
 for ((i=${#MIGRATIONS[@]}-1; i>=0; i--)); do
   down="$ROOT/rollbacks/$(basename "${MIGRATIONS[$i]}" .sql).down.sql"
   [ -f "$down" ] || { echo "✗ missing rollback for $(basename "${MIGRATIONS[$i]}")"; exit 1; }
   "${PSQL[@]}" -d v1_rollback -f "$down" >/dev/null 2>"$WORK/mig.err" || { cat "$WORK/mig.err"; echo "✗ rollback $(basename "$down")"; exit 1; }
+  if [ "$i" -ge 1 ]; then
+    "${PSQL[@]}" -d v1_rollback -f "$HERE/schema_fingerprint.sql" > "$WORK/fp_down.txt"
+    diff -u "$WORK/fp_up_$i.txt" "$WORK/fp_down.txt" > "$WORK/fp.diff" \
+      || { head -40 "$WORK/fp.diff"; echo "✗ $(basename "$down") does not restore the state after migration $i"; exit 1; }
+  fi
 done
 LEFT="$("${PSQL[@]}" -At -d v1_rollback -c "select count(*) from pg_namespace where nspname in ('app', 'api')")"
 [ "$LEFT" = "0" ] || { echo "✗ rollbacks left the app/api schemas behind"; exit 1; }

@@ -88,7 +88,7 @@ select test.eq(:'p'::jsonb ->> 'handle', 'fresh-one', 'handle lowercased');
 select test.eq((:'p'::jsonb ->> 'karma_balance')::int, 100, 'signup grant (placeholder 100)');
 select test.eq((:'p'::jsonb ->> 'lifetime_karma')::int, 0, 'signup grant is not earned karma');
 select test.eq(:'p'::jsonb ->> 'discoverable', 'community', 'discoverable stored');
-select test.eq((:'p'::jsonb ->> 'onboarding_complete')::boolean, true, 'onboarding complete');
+select test.eq((:'p'::jsonb ->> 'onboarding_complete')::boolean, false, 'onboarding not complete until profile_complete_onboarding (v0.3)');
 select api.profile_upsert('fresh-one', 'Fresh Renamed', null, 'network') as p \gset
 select test.eq((:'p'::jsonb ->> 'karma_balance')::int, 100, 'second upsert grants nothing');
 select test.eq(:'p'::jsonb ->> 'display_name', 'Fresh Renamed', 'upsert updates');

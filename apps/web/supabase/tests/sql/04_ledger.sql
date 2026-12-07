@@ -78,7 +78,7 @@ reset role;
 
 \echo '-- 7. reconcile holds, and detects tampering'
 select test.ok(test.reconcile_ok(), 'reconcile ok');
-select test.eq((select count(*)::int from app.reconcile()), 7, 'seven reconciliation checks');
+select test.eq((select count(*)::int from app.reconcile()), 9, 'nine reconciliation checks (v0.3 adds receivables and corrections)');
 begin;
 update app.karma_accounts set balance = balance + 1 where id = :'max_acct';
 select test.eq((select ok from app.reconcile() where check_name = 'cached_balances_match'), false, 'tampered cache detected');

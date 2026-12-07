@@ -119,6 +119,18 @@ select c.id, p.id from seed_people p join app.communities c on c.slug::text = 'c
 where p.n in (35, 40, 45, 50)
 on conflict do nothing;
 
+-- Onboarding (v0.3): everyone with an active or pending community completes it.
+do $$
+declare
+  p record;
+begin
+  for p in select distinct m.user_id from app.community_members m where m.status in ('active', 'pending') loop
+    perform set_config('request.jwt.claim.sub', p.user_id::text, true);
+    perform api.profile_complete_onboarding();
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', true);
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Relationship edges: mostly inside shared communities, some across.
 -- Comfort 20-100 (10% unrated), consent 50% network / 30% community / 20% private.
@@ -171,6 +183,11 @@ begin
     v_routes := api.routes_find(r.target);
     select x into v_route from jsonb_array_elements(v_routes) x where (x ->> 'intermediaries')::int between 1 and 2 limit 1;
     if v_route is null then continue; end if;
+    -- Edges are random, so a requester may already have spent the signup grant.
+    if (v_route ->> 'price')::int > (select a.balance from app.karma_accounts a
+                                     where a.owner_kind = 'user' and a.owner_id = r.requester) then
+      continue;
+    end if;
     v_intro := (api.intro_request(r.target, v_route ->> 'id', 'Hi! Would you be open to a quick intro?',
                                   'personal', null, 'seed-intro-' || r.an || '-' || r.bn) ->> 'id')::uuid;
     for i in 0 .. jsonb_array_length(v_route -> 'people') - 1 loop

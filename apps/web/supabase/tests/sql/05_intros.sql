@@ -149,8 +149,8 @@ select test.eq((select count(*)::int from app.karma_txns where intro_id = :'d1' 
 select pg_temp.as_user(:'req', 'select api.intro_sent()') as sent \gset
 select test.eq((select x -> 'next_person' from jsonb_array_elements(:'sent'::jsonb) x where x ->> 'id' = :'d1'), 'null'::jsonb, 'requester is not told who declined');
 select test.eq((select x -> 'position' from jsonb_array_elements(:'sent'::jsonb) x where x ->> 'id' = :'d1'), 'null'::jsonb, 'no position after decline');
-select test.ok(exists (select 1 from app.notifications where user_id = :'req' and kind = 'intro_unavailable'
-                       and payload ->> 'intro_id' = :'d1' and not payload ? 'actor'), 'silent notification');
+select test.ok(exists (select 1 from app.notifications where user_id = :'req' and kind = 'intro_closed'
+                       and intro_id = :'d1' and not payload ? 'actor'), 'silent notification');
 select pg_temp.fails(:'req', format('select api.intro_request(%L, %L, %L, %L, null, %L)', :'t2', pg_temp.route(:'req', :'t2', 'h-ic'), 'again', 'personal', 'dec-2'), 'rate_limited');
 
 \echo '-- cancel before forward refunds once'
@@ -191,7 +191,7 @@ select test.eq(:'res'::jsonb ->> 'outcome', 'upheld', 'upheld');
 select test.eq(test.balance(:'req'), 500, 'requester refunded by adjustment');
 select test.eq(test.balance(:'ia'), 100, 'first intermediary clawed back');
 select test.eq(test.balance(:'ib'), 100, 'second intermediary clawed back');
-select test.eq(test.lifetime(:'ia'), 25, 'lifetime earned never decreases');
+select test.eq(test.lifetime(:'ia'), 25, 'a dispute does not reduce lifetime earned (only a correction does)');
 select test.eq((select status from app.intro_requests where id = :'intro'), 'completed', 'intro back to completed');
 select test.expect_error(format('select app.dispute_resolve(%L, %L, %L, %L)', :'ops', :'disp', 'upheld', 'again'), 'invalid_state');
 select test.eq((select count(*)::int from app.karma_txns where intro_id = :'intro' and kind = 'adjustment'), 1, 'one adjustment txn');
