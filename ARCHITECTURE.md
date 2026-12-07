@@ -265,6 +265,20 @@ Principles for the production product:
 > `apps/web/src/api/PipelineApi.ts`; today it runs on an in-memory local backend because the
 > Pipeline V1 Supabase project does not exist. CI runs both. The `packages/*` extraction has
 > not started: shared pieces were copied from `demo/` rather than shared.
+>
+> **Milestone 4 (2026-12-07):** the database is at contract v0.3 (12 migrations, 758 SQL
+> assertions). The web app picks a backend at build time with `VITE_BACKEND`:
+> - `supabase`: the real adapter (`supabaseApi.ts`). The only mode a production build accepts.
+> - `sql-preview`: PGlite (Postgres compiled to WebAssembly) runs every V1 migration and the
+>   synthetic seed **in the browser**, behind a small Supabase stub; "Act as" switches synthetic
+>   identities; data persists in IndexedDB. Same SQL as production, so the preview tests the real
+>   routing, ledger and RLS-equivalent RPC checks.
+> - `local`: the in-memory TypeScript backend, kept for fast unit tests and as the parity reference.
+>
+> Guard (`src/api/backendMode.ts`, enforced in `vite.config.ts`): a synthetic backend needs
+> `VITE_ALLOW_SYNTHETIC=1`, always shows a "Synthetic preview" notice, and `vite build` fails if
+> `VERCEL_ENV=production` with any backend other than `supabase`. Parity tests check that the
+> TypeScript routing and the SQL return the same routes and ledger outcomes.
 
 - **Keep:** Supabase (Postgres, Auth, RLS, RPC), Vercel, React + TypeScript + Vite. The team already uses this stack and it can carry Pipeline to roughly 100k users with the routing caveats above. A rewrite to another stack is not justified.
 - **Monorepo:** turn the repository into npm workspaces:

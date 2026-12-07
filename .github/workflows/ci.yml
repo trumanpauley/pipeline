@@ -1,4 +1,4 @@
-# Pipeline CI: typecheck, unit/DB tests and builds for every app.
+# Pipeline CI: landing and events (shared checks). Other apps have their own ci-*.yml.
 # Runs on pull requests and on pushes to main and claude/** branches.
 # It never deploys and never contacts a real Supabase project (all databases are local).
 name: CI
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,19 +27,6 @@ jobs:
       - run: node landing/test/challenge-core.test.mjs
       - name: Validate vercel.json files
         run: for f in landing demo experiment events; do node -e "JSON.parse(require('fs').readFileSync('$f/vercel.json','utf8'))"; done
-
-  demo:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults: { run: { working-directory: demo } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: demo/package-lock.json }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
 
   events:
     runs-on: ubuntu-24.04
@@ -62,92 +49,3 @@ jobs:
           sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           npm run test:db
-
-  v1-web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults: { run: { working-directory: apps/web } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test   # includes the PGlite SQL integration, contract and parity tests (npm run test:sql)
-      - name: Build (supabase; placeholder values, nothing is contacted)
-        run: npm run build
-        env: { VITE_BACKEND: supabase }
-      - name: Synthetic SQL preview build
-        run: npm run build:preview
-      - name: End-to-end journey in Chromium (preview build; three synthetic identities; desktop and mobile)
-        run: |
-          npm install --no-save playwright && npx playwright install --with-deps chromium
-          (npx vite preview --port 5191 --strictPort &) && npx --yes wait-on -t 60000 http://localhost:5191
-          npm run test:e2e
-      - name: The build guard refuses a synthetic production build
-        run: "! VERCEL_ENV=production VITE_BACKEND=sql-preview VITE_ALLOW_SYNTHETIC=1 npx vite build"
-      - name: vercel.json parses
-        run: node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"
-
-  v1-db:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Pipeline V1 database tests (local PostgreSQL 16; nothing is contacted)
-        run: |
-          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
-          PERF_USERS=2000 bash apps/web/supabase/tests/run.sh
-
-  experiment:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults: { run: { working-directory: experiment } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: experiment/package-lock.json }
-      - run: npm ci
-      - run: npm run typecheck
-      - name: setup.sql is up to date with the migrations
-        run: sh scripts/build-setup-sql.sh --check
-      - run: npm run test:fresh-install
-      - run: npm run test:hardening
-      - run: npm run test:abc-v2
-      - run: npm run test:karma-ack
-      - run: npm run test:pipeline-challenge
-      - name: Build (placeholder Supabase values; nothing is contacted)
-        run: npm run build
-        env:
-          VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-
-  experiment-e2e:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    needs: experiment
-    defaults: { run: { working-directory: experiment } }
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ['54329:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: experiment/package-lock.json }
-      - run: npm ci
-      # The e2e and mobile suites load Playwright, which is preinstalled in Claude's cloud
-      # sandbox but not listed in package.json, so CI installs it here without saving it.
-      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
-      - run: npm run test:mobile
-        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
-      - name: Hardening concurrency check (real Postgres, own database)
-        run: npm run test:hardening
-        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }

@@ -1,7 +1,7 @@
 # Pipeline — Project Status
 
-**Last updated:** 2026-12-07 · **Milestone 3:** experiment hardening drafted (not applied), Pipeline V1 database and web foundation built locally, demo alternate-route panel.
-**Working branch:** `claude/intelligent-feynman-pign49` (from `main` @ 278f460). **Not merged; no PR yet.**
+**Last updated:** 2026-12-07 · **Milestone 4:** Pipeline V1 commercial beta readiness: full user journey, v0.3 backend (deletion, export, notifications, moderation, org admin, corrections), a synthetic preview that runs the real SQL in the browser, deployment guide. Nothing deployed.
+**Working branch:** `claude/intelligent-feynman-pign49` (from `main` @ 278f460). **Not merged.** Review PRs: see §10 (owner approved preparing separate PRs on 2026-12-07; merging still needs approval).
 Nothing on this branch is live: merging to `main` deploys every Vercel project, which needs owner approval.
 
 Update this file after every major milestone. Future sessions start here.
@@ -16,8 +16,8 @@ Legend: **[V]** verified in code, tests or a browser · **[A]** assumption (no a
 | `landing/` (pipeline-networking.com) | Live *[A]* | Yes: waitlist emails, group requests | 13 checks |
 | `demo/` (demo.pipeline-networking.com) | Live *[A]*; investor-facing | No (synthetic by design) | 50 vitest tests, typecheck, build |
 | `experiment/` (experiments.pipeline-networking.com) | Live research *[A]* | **Yes**: ~160 participants, relationships, referral tree | typecheck, fresh-install 26, **hardening 70 (+2 on real Postgres)**, abc-v2 77, karma-ack 58, pipeline-challenge 41, e2e 546, mobile |
-| **`apps/web/` (Pipeline V1 web, new)** | **Local only.** Not deployed; no Vercel project | No: in-memory local backend with synthetic data, labelled on every screen | 78 vitest tests, typecheck, build |
-| **`apps/web/supabase/` (Pipeline V1 database, new)** | **Local only.** The Pipeline V1 Supabase project does **not** exist yet | No: synthetic seed | 347 SQL assertions, concurrency races, rollbacks, privilege snapshot, perf smoke test (local Postgres 16) |
+| **`apps/web/` (Pipeline V1 web)** | **Local only.** Not deployed; no Vercel project (steps: `docs/V1_DEPLOYMENT.md`) | No. Backends: `supabase` (real; unused until the project exists), `sql-preview` (the real V1 SQL in PGlite in the browser, synthetic users, "Act as"), `local` (in-memory). A production build **refuses** synthetic backends. | 142 vitest (incl. PGlite SQL journey, contract and strict TS↔SQL parity), e2e journey in Chromium at 390/820/1440, typecheck, builds |
+| **`apps/web/supabase/` (Pipeline V1 database, new)** | **Local only.** The Pipeline V1 Supabase project does **not** exist yet | No: synthetic seed | **758** SQL assertions, concurrency races (incl. delete vs confirm), 12 migrations with rollbacks + fingerprint, privilege snapshot (119 functions), perf p95 ≈ 76–89 ms at 10k users (local Postgres 16) |
 | `events/` | **No database exists** (owner: Pipeline Experiment is the only Supabase project). Not in production use; a Vercel project may exist [?] | **No** | 8 unit tests; DB suite incl. privilege snapshot and wrong-project guard (**new**), races |
 | Root Beta 1.1 | Legacy **local** prototype, **no real personal data** (owner). Keep for its reusable parts; no repair work. | **No** | manual only |
 
@@ -98,6 +98,12 @@ landing-redesign, launch-page, launch-updates. The recovery tags to create first
 | 12-07 | **M3 · Pipeline V1 database (local).** Schemas `app` (tables, unexposed) and `api` (28 SECURITY DEFINER RPCs, `search_path=''`, per-function grants). 23 tables, all RLS on with no client grants. Double-entry ledger (deferred zero-sum trigger, append-only, idempotency keys, ordered `FOR UPDATE`, `app.reconcile()`). Intro state machine with holds, refunds, target-only confirm, disputes. Consent-aware meet-in-the-middle routing (≤3 intermediaries, bounded karma term, diverse alternates, what-if overrides). Rollbacks; synthetic seed. Perf: 10k users / 300k edges, `routes_find` p50 48 ms, p95 70 ms. | `apps/web/supabase/README.md` |
 | 12-07 | **M3 · Pipeline V1 web foundation (local).** Vite + React 18 + TS. Login (Google, email code), onboarding (profile → communities → private comfort and per-person route consent), search, map with Maps-style route options and comfort what-if, intro composer with funding choice, inbox views per D10, You page (lifetime karma public, balance private). `PipelineApi` interface with a Supabase adapter (unused until a project exists) and an in-memory local backend. "Local development backend · synthetic data" strip on every screen. | `apps/web/README.md`, `apps/web/docs/screenshots/` |
 | 12-07 | **M3 · Demo alternate-route panel** in University and Enterprise: recommended + up to 2 alternates visible as a radio group; selection highlights the route on the map and drives the intro; hover previews; comfort reroute in both modes; strength dots removed; desktop three columns (results / map / panel). Tour and scripted scenario intact. | `demo/src/components/RouteOptions.tsx`, `demo/src/data/routeOptions.ts`, `demo/docs/screenshots/` |
+| 12-07 | **M4 · Contract v0.3** with the owner's provisional product decisions P1–P8 | `docs/V1_API_CONTRACT.md` §7 (and its implementation notes) |
+| 12-07 | **M4 · V1 database v0.3** (migrations 0007–0012): consent kept on comfort edits (P1); immediate consent revocation, with in-flight intros over a revoked unreached hop closed and refunded; stored onboarding completion; `closed` status so declines stay private (P6); intro history (P5); notifications with an inbox and unread count; join-request moderation; org admin views (aggregates only) and one policy per org (P8); auditable karma corrections that can lower lifetime, with shortfall recorded as private debt repaid from future earnings (P3/P4); account export; atomic account deletion with refunds, tombstone and a scan proving no personal strings remain; deduplicated route reasons; configurable diversity threshold; deterministic seed. | `apps/web/supabase/README.md`, `tests/sql/06–11` |
+| 12-07 | **M4 · Synthetic preview on the real SQL.** `VITE_BACKEND=sql-preview` runs every migration + the seed in PGlite in the browser; "Act as" any synthetic person (sign-in page and Preview tools), create users, advance time, check the ledger, reset. Build guard: `VERCEL_ENV=production` with a synthetic backend fails the build. | `apps/web/src/api/pglite/`, `src/api/backendMode.ts` |
+| 12-07 | **M4 · TS↔SQL parity.** The TypeScript routing/funding reference was corrected to match SQL (weights, unknown comfort, helpfulness prior, meet-in-the-middle search, tie-breaking); localApi and SQL now agree on 462/462 route pairs and on ledger outcomes and v0.3 behaviours. | `src/api/pglite/parity.test.ts` |
+| 12-07 | **M4 · Complete user journey and design**: sign-up → profile → communities (pending states) → "I know them" with comfort and consent → search (people, companies, roles) → animated route discovery → alternates → request → forward / decline / accept → confirm → settle or refund; notification inbox, privacy and consent screen, intro history, moderation queue, org admin, export and delete, private debt; mobile route strip; deduplicated reasons; accessibility pass. Verified end to end in Chromium on the real SQL with three identities. | `apps/web/docs/screenshots/m4/`, `apps/web/docs/screenshots/preview/`, `apps/web/e2e/preview-journey.mjs` |
+| 12-07 | **M4 · Deployment guide** (Vercel synthetic preview → V1 Staging → production) and `pipeline-experiment-dev` checklist | `docs/V1_DEPLOYMENT.md` |
 | 12-07 | **M3 · CI** gains experiment hardening (PGlite + real-Postgres concurrency), V1 database and V1 web jobs | `.github/workflows/ci.yml` |
 
 ---
@@ -121,8 +127,8 @@ Everything that is still active concerns **Pipeline Experiment**. #3 and #4 are 
 ### P1 (remaining)
 1. **Apply experiment migration 026 to production** (owner, with a backup first): follow `experiment/supabase/MIGRATION_026_RUNBOOK.md`. Run pre-checks 0a (2 of 2 admins confirmed) and 0b (recent `ip_hash` values exist, i.e. the IP header reaches Postgres). Decide on 027 separately.
 2. **New experiment findings (M3, not fixed):** `open_invitation` called with a bot user-agent skips the rate limit and writes an `invitation_events` row each time; an invitee's name may survive in the inviter's `invitations.recipient_label` after the invitee deletes their data (unverified).
-3. **Pipeline V1: account deletion.** There is no `erase_user` yet, and intro requests block deleting a user. Needed before any real user signs up.
-4. **Pipeline V1: decide the open contract questions** (§8 #10) before wiring the web app to a real project.
+3. **Pipeline V1 on real Supabase (launch blockers):** everything so far ran on stock Postgres with a stub and in PGlite. Untested until V1 Staging exists: Supabase Auth (Google, email OTP, PKCE) and sessions; PostgREST exposing only `api`; whether `postgres` may delete `auth.users` rows (else use the Edge Function path in `apps/web/supabase/README.md`); a deleted user's JWT until expiry; pg_cron sweeps; the Security Advisor.
+4. **Pipeline V1 launch blockers beyond that:** custom SMTP; enforced CSP (the preview needs `'wasm-unsafe-eval'` only for the synthetic build); privacy policy and terms; routing weights tuned on real data (the seed currently rates most routes "Long shot"); support and staff tooling for disputes and corrections (SQL-only today); monitoring (Sentry) and backups.
 5. **Brand unification** via `packages/brand` tokens.
 5. **Enforce the CSP** per app after a clean preview.
 6. Beta 1.1 and events: **no repair work** (owner). Extract reusable parts only when the commercial app needs them (`docs/REPO_RESTRUCTURE.md` §4).
@@ -195,6 +201,17 @@ The stack is appropriate throughout.
   - production migrations;
   - auth-setting changes.
 
+**Owner product decisions, milestone 4 (2026-12-07, provisional and reversible).** Encoded as P1–P8 in `docs/V1_API_CONTRACT.md` §7:
+- P1 Editing comfort keeps existing route consent unless the user changes it explicitly.
+- P2 Direct connections are free.
+- P3 Lifetime karma is a historical metric, but fraudulent rewards are reversible through an auditable correction.
+- P4 Disputes never create unaccounted karma and never silently take balances below zero (shortfall = private debt, repaid from future earnings).
+- P5 Intermediaries get an introduction history.
+- P6 Declines stay private (everyone but the decliner sees `closed`).
+- P7 Nobody sees another person's comfort rating.
+- P8 One configurable karma policy per organization.
+- No real-money karma purchases yet.
+
 **Owner design decisions (2026-12-07, initial and reversible).** Encoded as D1–D10 in `docs/V1_API_CONTRACT.md` §0, with tradeoffs:
 - Keep Vite (D1). A separate Pipeline V1 Supabase project (D2). pipeline-networking.com will host the product. Research and demo environments stay separate.
 - Users may privately classify relationships **without mutual acknowledgement** (D3).
@@ -227,12 +244,13 @@ The stack is appropriate throughout.
 
 ## 7. Current priorities (next, in order)
 
-1. **Owner:** finish the Pipeline Experiment dashboard checks (`docs/SECURITY_REVIEW.md` §2.2, §1a, §2.4): Confirm email, redirect URLs, schema CREATE privilege, the 023/025 allowlist query, and whether Vercel **Preview** env vars point at Pipeline Experiment.
-2. **Owner:** review this branch and CI. Approve merging to `main` (or a subset). Merging deploys the demo route panel, the demo and experiment fixes, and the headers. **It does not apply any migration**; `apps/web` has no Vercel project, so it deploys nowhere.
-3. **Owner:** apply 026 using its runbook (backup first). Decide on 027.
-4. **Owner:** approve creating the **Pipeline V1** (and V1 Staging) Supabase projects; the steps are in `apps/web/supabase/README.md`. Then: apply the V1 migrations to staging, point `apps/web` at it with `VITE_BACKEND=supabase`, and run the contract tests against real PostgREST and Auth.
-5. **Engineering next:** `erase_user` and data export for V1; notification RPCs; community join-request moderation; org admin views; run the local web app against the real SQL (in-browser PGlite) so both halves share one implementation.
-6. **Optional:** push the local recovery tags:
+1. **Owner: try the synthetic preview.** Either locally (`cd apps/web && npm ci && npm run dev`, then open http://localhost:5190/login) or on Vercel by following `docs/V1_DEPLOYMENT.md` phase A (free; no Supabase).
+2. **Owner: review the pull requests** (§10) and CI. Merging still needs your approval: it deploys the demo and experiment frontends and headers through the existing Vercel projects, applies **no** migration, and `apps/web` deploys nowhere until its Vercel project exists.
+3. **Owner: `pipeline-experiment-dev`:** the 7 read-only checks in `docs/V1_DEPLOYMENT.md`.
+4. **Owner: Pipeline Experiment checks** still open (`docs/SECURITY_REVIEW.md`): Confirm email, redirect URLs, schema CREATE privilege, the 023/025 query, Preview env vars. Then 026 via its runbook (backup first); 027 stays separate until decided.
+5. **Owner: approve V1 Staging** (phase B). Then run the preview journey with real accounts and record the results here.
+6. **Engineering next:** invite flow and community incentives RPCs; staff tooling for disputes and corrections; route-weight calibration; per-viewer "acted" flag for go-between history; Sentry; prerendered public pages.
+7. **Optional:** push the local recovery tags (this session cannot push tags):
    ```bash
    git push origin pre-milestone3-2026-12-07 archive/design-lab archive/group-competition archive/dunster-broadcast milestone2-2026-12-07
    ```
@@ -241,24 +259,14 @@ The stack is appropriate throughout.
 
 ## 8. Pending questions for the owner
 
-1. **Remaining dashboard results** (see §7 #1). Counts and booleans only, never keys or data.
-2. **Vercel:** which project serves which folder; is there a project for `events/` or the repo root; do Preview env vars point at production Supabase?
-3. **026:** approve applying it to production (runbook).
-4. **027:** approve the erasure scrub. It rewrites the stored wording invitees saw, replacing a deleted inviter's name with "someone you know".
-5. **Slider initial state:** keep "0% · Not well" before any touch, or show a neutral prompt? This affects research comparability.
-6. **Demo framing:** allow embedding (current) or deny?
-7. **Group competition (022):** still wanted? If so, it must be renumbered (028 or later now).
-8. **Pipeline V1 project creation:** approve creating Pipeline V1 and V1 Staging (costs: Pro tier for V1). Needs a Google Cloud OAuth client and SMTP.
-9. **Demo behaviour change:** in University mode the route now lives in the side panel and comfort reroutes after the rating sheet closes. Acceptable for the investor narrative?
-10. **V1 contract questions:**
-    - Should `relationship_set` with no `p_route_consent` keep the current consent (recommended), rather than resetting it to private?
-    - Should direct routes cost anything?
-    - Should an upheld dispute ever reduce lifetime karma? (Currently never.)
-    - How should a dispute settle when the intermediary has already spent their share? (Currently clawback limited to the balance.)
-    - Add `profile_complete_onboarding`, a `my_routable` field on `Community`, and a "handled" history in the intermediary inbox?
-    - Should a requester see who currently holds the request? (Currently yes while open, nobody once resolved, so declines stay silent.)
-    - One org karma policy per org: enough?
-11. **Live-site access** for future sessions: allow the pipeline-networking.com hosts in this environment's network settings.
+1. **Vercel plan:** Hobby is fine for a private preview; a commercial launch needs Pro. Which do you want?
+2. **Supabase:** may V1 Staging use the free tier (only if your org has a free slot)? Approve creating it.
+3. **Remaining Pipeline Experiment dashboard results**, and the `pipeline-experiment-dev` answers. Counts and booleans only.
+4. **026:** approve applying it to production (runbook). **027:** decide whether to rewrite stored research wording.
+5. **Default route consent** in onboarding: "My communities" (bulk step) vs "Only me" ("I know them"). Pick one default.
+6. **Requester visibility:** a requester sees who currently holds the request while it is open (nobody once resolved). Keep?
+7. **Account deletion:** a deleted user's karma balance is forfeited to the system account and their lifetime karma stays on an anonymous tombstone. Acceptable?
+8. Carried over: slider initial state; demo framing; group competition (022 → 028+); demo University behaviour change; live-site access for future sessions.
 
 ---
 
@@ -271,7 +279,20 @@ The stack is appropriate throughout.
 
 ## 10. Guide for independent reviewers (e.g. another AI agent with repo access)
 
-### Milestone 3 (commits `01030ef`…HEAD, after `85b9f33`)
+### Milestone 4 (commits after `e05c82f`)
+
+| Area | Command | Expected |
+|---|---|---|
+| V1 database | `bash apps/web/supabase/tests/run.sh` (`SKIP_PERF=1` to skip perf) | "all Pipeline V1 database tests passed (758 SQL assertions)" |
+| V1 web | `cd apps/web && npm ci && npm run typecheck && npm test && VITE_BACKEND=supabase npm run build && npm run build:preview` | 142 tests; both builds succeed |
+| Build guard | `VERCEL_ENV=production VITE_BACKEND=sql-preview VITE_ALLOW_SYNTHETIC=1 npx vite build` | **fails** |
+| Preview journey | `npm run build:preview && npx vite preview --port 5191 &` then `npm run test:e2e` | "✓ preview journey passed" for desktop and mobile |
+
+What to check: `docs/V1_API_CONTRACT.md` §7 (decisions and every implementation deviation); `apps/web/supabase/tests/sql/10_*` (deletion leaves no personal strings); `src/api/pglite/parity.test.ts` (TS and SQL agree); `src/api/backendMode.ts` (synthetic never silent); `docs/V1_DEPLOYMENT.md`.
+
+**Not done, by design:** no Vercel or Supabase resource created (no access, and approval needed); no production migration; nothing merged.
+
+### Milestone 3 (commits `01030ef`…`e05c82f`, after `85b9f33`)
 
 **Additional verification commands:**
 
