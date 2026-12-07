@@ -440,7 +440,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .cdial-label { font-size: clamp(19px, 5.4vw, 24px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; animation: labelIn 0.4s var(--ease) both; }
 @keyframes labelIn { from { opacity: 0; transform: translateY(6px) scale(0.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 .cdial-prompt { font-size: 14px; line-height: 1.4; color: var(--text-3); }
-.cdial:has(.cdial-input:focus-visible) .cdial-track { stroke: var(--accent); stroke-width: 3.5; }
+/* Keyboard focus shows as a ring around the node. Never recolour the track: a fully coloured ring reads as 100%. */
+.cdial-focus { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; pointer-events: none; transition: opacity 0.15s var(--ease); }
+.cdial:has(.cdial-input:focus-visible) .cdial-focus { opacity: 1; }
 
 .rater { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
 .rater-q { font-size: clamp(20px, 5.4vw, 24px); line-height: 1.25; font-weight: 620; letter-spacing: -0.02em; text-align: center; text-wrap: balance; max-width: 22ch; }
