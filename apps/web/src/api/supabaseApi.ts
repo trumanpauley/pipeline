@@ -48,7 +48,7 @@ export function createSupabaseApi(sb: SupabaseClient): PipelineApi {
 
     relationshipList: () => call(N.relationshipList),
     relationshipSet: (person, comfort, closeness, routeConsent) =>
-      call(N.relationshipSet, { p_person: person, p_comfort: comfort, p_closeness: closeness, p_route_consent: routeConsent }),
+      call(N.relationshipSet, { p_person: person, p_comfort: comfort, p_closeness: closeness, p_route_consent: routeConsent ?? undefined }),
     relationshipSetConsent: (person, routeConsent) => call(N.relationshipSetConsent, { p_person: person, p_route_consent: routeConsent }),
     relationshipHide: (person, hidden) => call(N.relationshipHide, { p_person: person, p_hidden: hidden }),
     relationshipRemove: (person) => call(N.relationshipRemove, { p_person: person }),
@@ -68,5 +68,19 @@ export function createSupabaseApi(sb: SupabaseClient): PipelineApi {
     introDispute: (intro, reason) => call(N.introDispute, { p_intro: intro, p_reason: reason }),
 
     karmaSummary: () => call(N.karmaSummary),
+
+    profileCompleteOnboarding: () => call(N.profileCompleteOnboarding),
+    introHistory: (limit, before) => call(N.introHistory, { p_limit: limit, p_before: before ?? undefined }),
+    notificationsList: (limit, before) => call(N.notificationsList, { p_limit: limit, p_before: before ?? undefined }),
+    notificationsUnreadCount: () => call(N.notificationsUnreadCount),
+    notificationsMarkRead: (ids) => call(N.notificationsMarkRead, { p_ids: ids ?? undefined }),
+    communityJoinRequests: (id) => call(N.communityJoinRequests, { p_community_id: id }),
+    communityJoinDecide: (id, user, approve) => call(N.communityJoinDecide, { p_community_id: id, p_user: user, p_approve: approve }),
+    orgListMine: () => call(N.orgListMine),
+    orgAdminOverview: (id) => call(N.orgAdminOverview, { p_org_id: id }),
+    orgMembers: (id, limit, offset) => call(N.orgMembers, { p_org_id: id, p_limit: limit, p_offset: offset }),
+    orgPolicySet: (id, policy) => call(N.orgPolicySet, { p_org_id: id, p_policy: policy }),
+    accountExport: () => call(N.accountExport),
+    accountDelete: (handle) => call(N.accountDelete, { p_confirm_handle: handle }),
   };
 }

@@ -33,6 +33,8 @@ export interface Community {
   member_count: number;
   my_role: 'member' | 'moderator' | 'owner' | null;
   my_status: string | null;
+  /** v0.3: whether the caller lets this community's edges route; null when not a member. */
+  my_routable: boolean | null;
 }
 
 export interface Relationship {
@@ -69,7 +71,8 @@ export interface FundingOption {
   covers: number;
 }
 
-export type IntroStatus = 'pending' | 'forwarded' | 'accepted' | 'completed' | 'declined' | 'expired' | 'cancelled' | 'disputed';
+/** v0.3 (P6): non-decliners see a declined request as 'closed'. Only the decliner ever sees 'declined'. */
+export type IntroStatus = 'pending' | 'forwarded' | 'accepted' | 'completed' | 'declined' | 'closed' | 'expired' | 'cancelled' | 'disputed';
 
 export interface IntroRequest {
   id: UUID;
@@ -91,8 +94,59 @@ export interface KarmaSummary {
   balance: number;
   held: number;
   lifetime_earned: number;
+  /** v0.3 (P4): private; karma owed after a correction, recovered from future earnings. Normally 0. */
+  debt: number;
   recent: { id: UUID; kind: string; amount: number; created_at: string; label: string }[];
 }
+
+// ---- v0.3 additions (contract §7) ----
+
+export type NotificationKind =
+  | 'intro_received' | 'intro_forwarded_to_you' | 'intro_accepted' | 'intro_completed'
+  | 'intro_closed' | 'intro_expired' | 'intro_reward' | 'intro_refund' | 'dispute_opened' | 'dispute_resolved'
+  | 'join_request' | 'join_approved' | 'karma_correction';
+
+export interface Notification {
+  id: UUID;
+  kind: NotificationKind;
+  created_at: string;
+  read_at: string | null;
+  intro_id: UUID | null;
+  community_id: UUID | null;
+  org_id: UUID | null;
+  title: string;
+  body: string;
+}
+
+export interface JoinRequest { user: PublicProfile; requested_at: string }
+
+export interface OrgSummary {
+  id: UUID;
+  name: string;
+  slug: string;
+  kind: 'university' | 'enterprise' | 'other';
+  my_role: 'member' | 'admin' | 'owner';
+}
+
+export interface OrgPolicy {
+  enabled: boolean;
+  per_member_cap: number;
+  period: 'month' | 'quarter' | 'year';
+  max_price_per_request: number | null;
+  eligible_community_ids: UUID[];
+}
+
+/** Aggregates only: never members' relationships, comfort, balances or individual intros. */
+export interface OrgAdminOverview {
+  org: OrgSummary;
+  member_count: number;
+  communities: { id: UUID; name: string; member_count: number; pending_requests: number }[];
+  budget: { balance: number; spent_this_period: number; period: string } | null;
+  policy: OrgPolicy | null;
+  intros_this_period: { requested: number; completed: number; closed: number; expired: number };
+}
+
+export type OrgMember = PublicProfile & { role: 'member' | 'admin' | 'owner' };
 
 /** `api.public_config()` */
 export interface PublicConfig {

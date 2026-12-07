@@ -115,6 +115,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       id: c.id, org_id: c.org_id, name: c.name, slug: c.slug, visibility: c.visibility, join_policy: c.join_policy,
       member_count: s.members.filter((m) => m.community_id === cid && m.status === 'active').length,
       my_role: mine ? mine.role : null, my_status: mine ? mine.status : null,
+      my_routable: mine ? (mine as { routable?: boolean }).routable ?? true : null,
     };
   };
 
@@ -445,13 +446,14 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
         .sort((a, b) => a.person.display_name.localeCompare(b.person.display_name));
     }),
 
-    relationshipSet: (person, comfort, closeness, routeConsent = 'private') => mutate(() => {
+    relationshipSet: (person, comfort, closeness, routeConsent = null) => mutate(() => {
       const u = meWithProfile();
       if (person === u.id) fail('invalid_input', 'self');
       if (!s.users[person] || !canSee(u.id, person)) fail('not_found');
       checkComfort(comfort); checkCloseness(closeness);
-      const vis = checkVis(routeConsent);
       let e = edgeOf(u.id, person);
+      // v0.3 (P1): null keeps the current consent; a new edge starts private.
+      const vis = checkVis(routeConsent ?? e?.route_consent ?? 'private');
       const t = now().toISOString();
       if (e) Object.assign(e, { comfort, closeness, route_consent: vis, updated_at: t });
       else { e = { rater: u.id, ratee: person, comfort, closeness: closeness as Edge['closeness'], route_consent: vis, hidden: false, source: 'manual', updated_at: t }; s.edges.push(e); }
@@ -618,10 +620,20 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
         .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
         .slice(0, 20)
         .map((t) => ({ id: t.id, kind: t.kind, amount: sums.get(t.id)!, created_at: t.created_at, label: KARMA_LABEL[t.kind] ?? 'Karma' }));
-      return { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), recent };
+      return { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), debt: 0, recent };
     }),
+
+    // v0.3 methods: not yet modelled by the in-memory backend (milestone 4 work in progress).
+    profileCompleteOnboarding: notYet, introHistory: notYet, notificationsList: notYet,
+    notificationsUnreadCount: notYet, notificationsMarkRead: notYet, communityJoinRequests: notYet,
+    communityJoinDecide: notYet, orgListMine: notYet, orgAdminOverview: notYet, orgMembers: notYet,
+    orgPolicySet: notYet, accountExport: notYet, accountDelete: notYet,
   };
   return api;
+}
+
+function notYet(): Promise<never> {
+  return Promise.reject(new Error('not implemented in the local backend yet (contract v0.3)'));
 }
 
 /** Same labels as api.karma_summary, so both backends read alike. */

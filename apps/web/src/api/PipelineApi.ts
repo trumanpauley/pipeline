@@ -1,5 +1,6 @@
 import type {
-  Community, IntroRequest, KarmaSummary, MyProfile, PublicConfig, PublicProfile, Relationship, Route, UUID, Visibility,
+  Community, IntroRequest, JoinRequest, KarmaSummary, MyProfile, Notification, OrgAdminOverview, OrgMember, OrgPolicy,
+  OrgSummary, PublicConfig, PublicProfile, Relationship, Route, UUID, Visibility,
 } from './types';
 
 /**
@@ -17,6 +18,8 @@ export interface PipelineApi {
   profileMe(): Promise<MyProfile>;
   profileGet(handle: string): Promise<PublicProfile>;
   peopleSearch(query: string, limit?: number): Promise<PublicProfile[]>;
+  /** v0.3 */
+  profileCompleteOnboarding(): Promise<MyProfile>;
 
   // Communities
   communityListMine(): Promise<Community[]>;
@@ -29,10 +32,9 @@ export interface PipelineApi {
   // Relationships (private)
   relationshipList(): Promise<Relationship[]>;
   /**
-   * Overwrites every field (contract v0.2; open question 12). Consent is required here, although the RPC
-   * defaults it to 'private', so a comfort edit can never silently reset someone's consent.
+   * v0.3 (P1): `routeConsent` null/undefined keeps the current consent (a new edge starts 'private').
    */
-  relationshipSet(person: UUID, comfort: number | null, closeness: number | null, routeConsent: Visibility): Promise<Relationship>;
+  relationshipSet(person: UUID, comfort: number | null, closeness: number | null, routeConsent?: Visibility | null): Promise<Relationship>;
   relationshipSetConsent(person: UUID, routeConsent: Visibility): Promise<Relationship>;
   relationshipHide(person: UUID, hidden: boolean): Promise<Relationship>;
   relationshipRemove(person: UUID): Promise<void>;
@@ -51,8 +53,30 @@ export interface PipelineApi {
   introCancel(intro: UUID): Promise<IntroRequest>;
   introDispute(intro: UUID, reason: string): Promise<{ dispute_id: UUID }>;
 
+  /** v0.3: every intro the caller took part in, any role (D10 redaction, P6 status mapping). */
+  introHistory(limit?: number, before?: string | null): Promise<IntroRequest[]>;
+
   // Karma
   karmaSummary(): Promise<KarmaSummary>;
+
+  // Notifications (v0.3)
+  notificationsList(limit?: number, before?: string | null): Promise<Notification[]>;
+  notificationsUnreadCount(): Promise<{ unread: number }>;
+  notificationsMarkRead(ids?: UUID[] | null): Promise<{ unread: number }>;
+
+  // Moderation (v0.3)
+  communityJoinRequests(communityId: UUID): Promise<JoinRequest[]>;
+  communityJoinDecide(communityId: UUID, user: UUID, approve: boolean): Promise<void>;
+
+  // Organizations (v0.3)
+  orgListMine(): Promise<OrgSummary[]>;
+  orgAdminOverview(orgId: UUID): Promise<OrgAdminOverview>;
+  orgMembers(orgId: UUID, limit?: number, offset?: number): Promise<OrgMember[]>;
+  orgPolicySet(orgId: UUID, policy: OrgPolicy): Promise<OrgPolicy>;
+
+  // Account (v0.3)
+  accountExport(): Promise<Record<string, unknown>>;
+  accountDelete(confirmHandle: string): Promise<{ deleted: true }>;
 }
 
 /** RPC names in the `api` schema, keyed by method. Used by the Supabase implementation and a contract test. */
@@ -84,4 +108,17 @@ export const RPC_NAMES = {
   introCancel: 'intro_cancel',
   introDispute: 'intro_dispute',
   karmaSummary: 'karma_summary',
+  profileCompleteOnboarding: 'profile_complete_onboarding',
+  introHistory: 'intro_history',
+  notificationsList: 'notifications_list',
+  notificationsUnreadCount: 'notifications_unread_count',
+  notificationsMarkRead: 'notifications_mark_read',
+  communityJoinRequests: 'community_join_requests',
+  communityJoinDecide: 'community_join_decide',
+  orgListMine: 'org_list_mine',
+  orgAdminOverview: 'org_admin_overview',
+  orgMembers: 'org_members',
+  orgPolicySet: 'org_policy_set',
+  accountExport: 'account_export',
+  accountDelete: 'account_delete',
 } as const satisfies Record<Exclude<keyof PipelineApi, 'kind'>, string>;
