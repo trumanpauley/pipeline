@@ -7,7 +7,61 @@ Tags: **[V]** means verified, by reading the code at the cited line or by runnin
 There are three schemas:
 - **A**, experiment plus landing: `experiment/supabase/migrations/001–025` and `supabase/migrations/003_landing_waitlist.sql`. **This holds real participant data.**
 - **B**, events: `events/supabase/migrations/0001_pipeline_events.sql`.
-- **C**, legacy Beta 1.1: `supabase/migrations/001–002`, `supabase-service.js` and `app.js`. It has been public since 2026-10-13 (commit 6e8cdb1), so treat it as possibly holding real users.
+- **C**, legacy Beta 1.1: `supabase/migrations/001–002`, `supabase-service.js` and `app.js`.
+
+---
+
+## 1a. Revised priorities after the owner's clarification (2026-12-07)
+
+The owner confirmed four facts that override earlier assumptions in this document:
+- **Pipeline Experiment** (schema A) is the **only** Supabase project in the account. It holds the real research data.
+- Beta 1.1 is a local prototype with **no real personal data**.
+- The investor demo has **no** persistent database.
+- PitchIQ is a separate Supabase account, unrelated to Pipeline.
+
+The commercial app will use a new project, **Pipeline V1**.
+
+**Consequences:**
+- **B (events) has no live database.** No dedicated events project exists. P0 candidate 4 (host takeover) is therefore **not an active risk**. The events migration is now also guarded against being run in Pipeline Experiment (it aborts, and a test proves this).
+- **C (Beta 1.1) has no database of its own.** P0 candidate 3 is **not an active risk**, with **one exception that must be checked**, described next.
+
+**New check, high priority: is Beta 1.1's schema inside Pipeline Experiment?**
+Pipeline Experiment is the only project, so if anyone ever pasted Beta's `001_initial_schema.sql` into a cloud database, it went there. That would add:
+- **`public.public_profiles`, granted `select` to `anon`** (`supabase/migrations/001_initial_schema.sql:167-186`). Anyone holding the publishable key, which is public in `landing/config.js`, could list it.
+- **The trigger `on_auth_user_created` on `auth.users`** (`:146-165`). It inserts a `profiles` row for **every** new auth user, including every anonymous experiment participant and admin.
+  - The row holds the user id, a generated username `user_<first 12 hex of id>`, `full_name` from sign-up metadata, and `created_at`.
+  - The experiment never sends name metadata [V]: `signInAnonymously` carries no `data`, and `sendCode()` is always called without `data`. So `full_name` would be empty.
+  - `is_public` defaults to true.
+- **Net exposure if present:**
+  - Anyone could enumerate the number of experiment accounts and their exact sign-up times. This is research-timing metadata linked to auth user ids.
+  - The trigger could also **break experiment sign-ups** if it ever errors, for example on a username collision. A failing `after insert` trigger aborts the whole sign-up.
+  - Severity: **P1 if present, nothing if absent.**
+- **How to check:** run the read-only fingerprint query in §2.1 in Pipeline Experiment. `has_beta11_C` must be `false`. To check the trigger directly:
+
+  ```sql
+  select count(*) as beta_trigger_present
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'auth' and c.relname = 'users' and t.tgname = 'on_auth_user_created';
+  ```
+
+- **If it is present,** do not fix it ad hoc. Report back. The remedy is a reviewed migration, approved by the owner, that drops the trigger and the view after confirming nothing depends on them.
+
+**Priority order now (all in Pipeline Experiment):**
+1. **`is_admin()` ignores email confirmation** (P0 candidate 1). Owner action: §2.2 #1 and the §2.4 admin query. Then an approved hardening migration (§6).
+2. **Redirect URL allowlist** (P0 candidate 2). Owner action: §2.2 #7.
+3. **Beta 1.1 schema present?** The check above.
+4. **Leaderboard allowlist and 025 state** (P0 candidate 5). Owner action: the §2.4 query. Never re-run 023 or `setup.sql` in production.
+5. **Schema `public` CREATE privilege.** 155 of 156 SECURITY DEFINER functions pin `search_path = public` rather than `''` [V]. That is safe only if `anon` and `authenticated` cannot CREATE objects in `public`. Owner check, read-only:
+
+   ```sql
+   select has_schema_privilege('anon','public','CREATE') as anon_can_create,
+          has_schema_privilege('authenticated','public','CREATE') as authenticated_can_create;
+   ```
+
+   Both must be `false`. If either is `true`, report back. The fix is a one-line `revoke create on schema public from anon, authenticated` in an approved migration.
+6. P2 items (§6): rate limits fail open on an unknown IP; global caps on `submit_group_request` and the waitlist let one person block them; the "opened link" karma can be farmed; the erasure gap in `abc_v2_responses`.
+
+Sections below that discuss B and C are kept for completeness and future reuse. **No development time should go into them now**, per the owner.
 
 ---
 

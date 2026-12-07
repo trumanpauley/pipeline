@@ -7,7 +7,9 @@ needs explicit approval.
 ## 0. Decisions already made by the owner (2026-12-07)
 
 - Keep the stack: React + TypeScript, Supabase, Vercel.
-- The commercial product gets a **new Supabase project**, separate from the research experiment.
+- The commercial product gets a **new Supabase project named "Pipeline V1"**, separate from **Pipeline Experiment** (the only existing project, holding the real research data). PitchIQ's separate Supabase account is unrelated and out of scope.
+- pipeline-networking.com will host the commercial application itself, not just a landing page.
+- Beta 1.1 is a local prototype with no real data. Events has no database. Neither constrains this design; reuse their code patterns where useful.
 - Experiment data stays isolated. **Research participants are never auto-migrated** into commercial accounts.
 - These run server-side:
   - route finding;
@@ -80,11 +82,14 @@ affect security. A can be migrated to B later without touching the database.
 
 ## 2. Domain migration path (later; needs approval)
 
-1. **Now:** build `apps/web` in its own Vercel project with only a preview URL. Point it at the new **staging** Supabase project.
+1. **Now:** build `apps/web` in its own Vercel project with only a preview URL. Point it at a **Pipeline V1 staging** database (see §10). Use synthetic data only.
 2. **Private beta:** add `beta.pipeline-networking.com` (or a `*.vercel.app` URL) with invite-only signup.
 3. **Launch:** attach `pipeline-networking.com` to `pipeline-web`. The current static landing becomes the `/` route of `apps/web`, keeping the waitlist and leaderboard. Retire the separate landing Vercel project.
 
-   The experiment's leaderboard and waitlist RPCs still live in the *experiment* project. `apps/web` reads them through the experiment's existing anon RPCs. It must not move them.
+   The waitlist and the challenge leaderboard live in **Pipeline Experiment** today.
+   - **Recommended:** at launch, new waitlist signups go to Pipeline V1. The existing `landing_waitlist` rows stay in Pipeline Experiment until the owner decides on a consented, one-time export of emails only.
+   - `apps/web` may keep reading the leaderboard through Pipeline Experiment's existing anonymous, read-only RPC.
+   - Pipeline V1 never holds a service key for Pipeline Experiment, and nothing is migrated automatically.
 4. `experiments.` and `demo.` stay exactly as they are.
 
 Signed-in users on `/`: the header shows "Open Pipeline". With a persisted session,
@@ -442,12 +447,12 @@ to be tuned by user testing**:
 
 | Resource | Purpose | Notes |
 |---|---|---|
-| Supabase project `pipeline-staging` | Development and preview | Free or Pro tier. Synthetic data only. |
-| Supabase project `pipeline-prod` | Commercial production | **Pro tier** recommended: daily backups, PITR add-on later, no pausing, custom SMTP. |
+| Supabase project **Pipeline V1** | Commercial production | **Pro tier** recommended: daily backups, PITR add-on later, no pausing, custom SMTP. Created only when §11 step 7 is approved. |
+| **Pipeline V1 staging** | Development and preview | Either a second project ("Pipeline V1 Staging", Free tier is fine) or a Supabase **branch** of Pipeline V1 (Pro feature). **Recommendation:** a separate free project now, so staging exists before production. Synthetic data only. **Never** point staging or previews at Pipeline Experiment. |
 | Supabase Auth config (both) | Email OTP or magic link, PKCE, confirm email ON, anonymous OFF, redirect allowlist = exact domains only, Turnstile CAPTCHA, leaked-password protection | Same checklist as `docs/SECURITY_REVIEW.md`. |
 | Extensions | `citext`, `pg_cron`, `pg_net` (later), `pgcrypto` | All available on Supabase. |
 | SMTP provider | Auth and notification email from `@pipeline-networking.com` | Resend, Postmark or SES. Needs SPF, DKIM and DMARC DNS records. |
-| Vercel project `pipeline-web` | `apps/web` | Preview deployments use the **staging** Supabase env vars only. Production env vars are added at launch. Deployment Protection is on for previews. |
+| Vercel project `pipeline-web` | `apps/web` | Preview deployments use the **Pipeline V1 staging** env vars only. Production env vars are added at launch. Deployment Protection is on for previews. |
 | Cloudflare Turnstile site | Signup and anonymous endpoints | Already used by the experiment; a new site key. |
 | Error monitoring | Sentry (or similar) for the frontend and Edge Functions | PII scrubbing on. |
 | GitHub | CI (added on this branch), branch protection on `main`, required checks | Owner enables branch protection in repo settings. |
@@ -460,10 +465,10 @@ to be tuned by user testing**:
 1. **Approve this document** and the framework choice (A or B).
 2. Scaffold `apps/web`, inside the existing repo with no change to the other apps' folders, plus a **local-only** database: migrations run in PGlite or local Postgres in CI. **No cloud resources.**
 3. Implement and test the ledger RPCs, the intro state machine and `find_routes` locally, with concurrency tests, RLS denial tests and the routing benchmark.
-4. **Approval needed:** create `pipeline-staging` (Supabase) and the `pipeline-web` Vercel project with preview deployments only.
+4. **Approval needed:** create **Pipeline V1 Staging** (Supabase) and the `pipeline-web` Vercel project with preview deployments only.
 5. Port the demo's interaction model into `apps/web` and apply DESIGN.md.
 6. Closed beta on a beta subdomain with one community.
-7. **Approval needed:** create `pipeline-prod`, then later move `pipeline-networking.com` (§2).
+7. **Approval needed:** create **Pipeline V1** (production), then later move `pipeline-networking.com` (§2).
 
 ## 12. Open questions for the owner
 

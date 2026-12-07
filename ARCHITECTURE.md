@@ -17,8 +17,8 @@ front-ends**. No two of them share code or a build. Each deploys as its own Verc
 | Landing | `landing/` | Static HTML/CSS/vanilla JS, no build | Supabase (project ref in `landing/config.js`) via REST + RPC | Marketing, waitlist, Pipeline Challenge leaderboard, group requests | pipeline-networking.com |
 | Product demo | `demo/` | Vite 5, React 18, TS (strict) | **None.** Fully synthetic, in-memory | Investor/user demo of the future product: search, routes, comfort, karma, intros, University and Enterprise modes | demo.pipeline-networking.com |
 | Experiment | `experiment/` | Vite 5, React 18, TS, supabase-js, Vercel functions (`api/`) | Supabase: ~21 tables, ~170 functions, 24 migrations | The live referral experiment (~160 participants, real personal data) plus admin console | experiments.pipeline-networking.com |
-| Events | `events/` | Vite 7, React 19, TS 5.9, react-router 7 | Separate Supabase project *(assumption: separate, per its docs)* | Invite-only event RSVP with two-invite referral chains (≤400 guests) | unknown *(not referenced anywhere)* |
-| Beta 1.1 | repo root (`index.html`, `app.js`, `styles.css`, `supabase/`) | Vanilla JS, CDN scripts | Supabase (`supabase/migrations/001–002`) | Original prototype: auth, profiles, resume parsing, groups, "Grid" | unknown; no Vercel config in repo *(likely retired)* |
+| Events | `events/` | Vite 7, React 19, TS 5.9, react-router 7 | Designed for a separate project, but **none exists** (owner, 2026-12-07). No live database. | Invite-only event RSVP with two-invite referral chains (≤400 guests) | unknown *(not referenced anywhere)* |
+| Beta 1.1 | repo root (`index.html`, `app.js`, `styles.css`, `supabase/`) | Vanilla JS, CDN scripts | Designed for Supabase (`supabase/migrations/001–002`). A **local** prototype with no real data (owner). | Original prototype: auth, profiles, resume parsing, groups, "Grid" | unknown; no Vercel config in repo *(likely retired)* |
 
 `supabase/migrations/003_landing_waitlist.sql` sits in the root folder but belongs
 to the **landing** site.
@@ -73,8 +73,10 @@ Hosting is **Vercel**. There are no other servers.
   `submit_group_request`, which are created by *experiment* migrations 023 and 025. Landing and
   experiment therefore almost certainly share this project. `landing/CHALLENGE.md`
   asks for this to be confirmed.
-- **Project B** is events. Its docs say it is a separate project.
-- **Project C?** is Beta 1.1 (`supabase/migrations/001–002`). It is unknown whether this was ever in project A.
+- **Owner-confirmed (2026-12-07):** project A, **Pipeline Experiment**, is the *only* Supabase project. Events and Beta 1.1 have no database.
+  - Still to check: that Beta 1.1's schema was never pasted into Pipeline Experiment (`docs/SECURITY_REVIEW.md` §1a).
+  - The commercial app will use a new project, **Pipeline V1**.
+  - PitchIQ uses a separate, unrelated Supabase account.
 
 ### Experiment database (project A)
 
@@ -266,4 +268,4 @@ Principles for the production product:
   - Moving folders changes the Vercel Root Directory settings, so **do it only with owner approval** and coordinate it with Vercel.
 - **Production app:** `apps/web` grows out of the `demo/` interaction model, which is the most mature product expression. It runs against a **new** Supabase project with a clean baseline schema (profiles, communities, memberships, relationship_edges, intro_requests, karma ledger, notifications). The experiment's migration onion is not ported.
 - **CI:** GitHub Actions running typecheck, unit tests, the experiment PGlite/e2e suites, the events DB tests, and a Playwright smoke test at mobile and desktop sizes.
-- **Retire** the root Beta 1.1 app after salvaging the resume parser and its RLS patterns. **Archive** stale branches.
+- Keep the Beta 1.1 code frozen (no repair work) and salvage the resume parser and RLS patterns when needed. **Archive** stale branches.

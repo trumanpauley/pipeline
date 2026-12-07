@@ -35,8 +35,8 @@ Supporting docs in `docs/`:
 | `landing/` | pipeline-networking.com: waitlist, challenge leaderboard, group requests | Static HTML/JS, no build |
 | `demo/` | demo.pipeline-networking.com: **synthetic** product demo (University and Enterprise) | Vite 5 + React 18 + TS |
 | `experiment/` | experiments.pipeline-networking.com: **real participant data** | Vite 5 + React 18 + TS + Supabase + Vercel functions |
-| `events/` | Pipeline Events RSVP | Vite 7 + React 19 + TS + Supabase |
-| root `index.html`, `app.js`, `supabase/` | Legacy Beta 1.1 prototype (slated for retirement) | Vanilla JS |
+| `events/` | Pipeline Events RSVP. **No database exists**; not in production use. | Vite 7 + React 19 + TS + Supabase |
+| root `index.html`, `app.js`, `supabase/` | Legacy Beta 1.1 **local** prototype, no real data. Keep for reusable parts; don't repair. | Vanilla JS |
 | `.claude/skills/` | Project skills (see below) | — |
 
 Each app deploys as a separate Vercel project, with Root Directory set to its folder.
@@ -91,6 +91,11 @@ In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwrig
 - The commercial product uses a **new** Supabase project. Experiment data stays isolated, and participants are **never auto-migrated**.
 - Route finding, authorization, relationships, karma and intros run **server-side**. The frontend only visualises and interacts.
 - One app serves students, enterprises and individuals. Differences come from permissions, communities and features.
+- **Infrastructure facts (owner):**
+  - **Pipeline Experiment** is the *only* Supabase project, and it holds the real research data.
+  - The commercial app will use a new project, **Pipeline V1**.
+  - PitchIQ (a separate Supabase account) is unrelated; never touch it.
+  - Beta 1.1 has no real data. The demo has no database.
 - Planned domains: pipeline-networking.com (product, with `/app`, `/login`, `/signup`, `/enterprise`, `/universities`); experiments.* preserved; demo.* for demos. **No domain or deployment changes until approved.**
 - **Karma:**
   - It informs routing but never overrides strength, trust or comfort.
@@ -100,7 +105,7 @@ In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwrig
   - Prices, rewards, money conversion, revenue share, routing weights and community incentives are **configurable, never hardcoded**.
 - **Not yet approved:**
   - deleting the 31 merged branches;
-  - retiring Beta 1.1 (it may hold real users);
+  - deleting Beta 1.1 code (it is kept for reusable parts);
   - restructuring folders or Vercel Root Directories;
   - creating any Supabase or Vercel resources.
 

@@ -16,8 +16,8 @@ Legend: **[V]** verified in code, tests or a browser · **[A]** assumption (no a
 | `landing/` (pipeline-networking.com) | Live *[A]* | Yes: waitlist emails, group requests | 13 checks |
 | `demo/` (demo.pipeline-networking.com) | Live *[A]*; investor-facing | No (synthetic by design) | **35 vitest tests (new)**, typecheck, build |
 | `experiment/` (experiments.pipeline-networking.com) | Live research *[A]* | **Yes**: ~160 participants, relationships, referral tree | typecheck, fresh-install 22 (**new**), abc-v2 77, karma-ack 58, pipeline-challenge 41, e2e 546, mobile |
-| `events/` | **Unknown whether deployed.** Treat it as possibly live. | Unknown | 8 unit tests; DB suite incl. privilege snapshot and wrong-project guard (**new**), races |
-| Root Beta 1.1 | **Unknown. May hold real users. Do not retire** (owner, 2026-12-07) | Possibly | manual only |
+| `events/` | **No database exists** (owner: Pipeline Experiment is the only Supabase project). Not in production use; a Vercel project may exist [?] | **No** | 8 unit tests; DB suite incl. privilege snapshot and wrong-project guard (**new**), races |
+| Root Beta 1.1 | Legacy **local** prototype, **no real personal data** (owner). Keep for its reusable parts; no repair work. | **No** | manual only |
 
 The commercial product is not built yet. Its design is proposed in `docs/COMMERCIAL_ARCHITECTURE.md`.
 
@@ -40,7 +40,14 @@ FundingInspector, tour, Reset, HelpSheet auto-confirm, University/Enterprise tog
 
 - Full inventory, with verified and assumed labels and the owner's checklist: **`docs/INFRASTRUCTURE.md`**.
 - **Verified:** landing uses the **same Supabase project as the experiment** ("pipeline-experiment", ref `pkvc…`, commit da775ba).
-- **Unknown:** the events and Beta 1.1 projects, and whether those apps are deployed.
+- **Owner-confirmed (2026-12-07):**
+  - **Pipeline Experiment is the only Supabase project.**
+  - Beta 1.1 is local with no real data.
+  - The demo has no database.
+  - PitchIQ is unrelated, in a separate account.
+  - **Pipeline V1** is the planned commercial project.
+- **Consequence:** events has no database dependency.
+- **Still unknown:** whether Vercel projects exist for `events/` or the repo root, and whether Beta 1.1's schema was ever pasted into Pipeline Experiment. That is a one-line check: `docs/SECURITY_REVIEW.md` §1a.
 
 **Branches not in `main`:**
 - `feature/group-competition`: migration 022. Valuable, but it needs renumbering to 026, a rebase and a fresh-install test.
@@ -88,15 +95,19 @@ landing-redesign, launch-page, launch-updates. The recovery tags to create first
 
 ## 4. Findings
 
-### P0 candidates. Each is resolved by an owner dashboard check (`docs/SECURITY_REVIEW.md` §2)
+### P0 candidates. Each is resolved by an owner dashboard check (`docs/SECURITY_REVIEW.md` §1a and §2)
+
+Everything that is still active concerns **Pipeline Experiment**. #3 and #4 are **downgraded to not active** after the owner's clarification: there is no Beta or events database. A new check is added (#6).
 
 | # | Finding | Status |
 |---|---|---|
 | 1 | **Experiment `is_admin()` ignores email confirmation** (`experiment/supabase/migrations/001_experiment_schema.sql:137`). Reproduced in PGlite: an unconfirmed account on an admin email ran admin RPCs. Live **only if** "Confirm email" is OFF in project A, or an admin email has no confirmed account. | [V] code; **owner check §2.2 #1 and the §2.4 admin query**. Hardening migration proposed (needs approval). |
 | 2 | Redirect URL wildcards (e.g. `*.vercel.app`) together with the experiment's implicit flow could let an attacker steal sessions through genuine magic-link emails. | Owner check §2.2 #7 |
-| 3 | **Beta 1.1 `public_profiles` is readable by anonymous visitors.** `is_public` defaults to true and there is no UI to turn it off. Exposes name, school, major, year, location and bio. | [V] code; live only if Beta has real users → **§2.4 count query** |
-| 4 | **Events host takeover** if "Confirm email" is OFF or password signup lets someone pre-register a host email. | Owner check |
+| 3 | Beta 1.1 `public_profiles` is readable by anonymous visitors. | **Not active.** Beta has no database (owner). See #6. |
+| 4 | Events host takeover. | **Not active.** No events database exists. The migration now refuses to run in Pipeline Experiment. |
 | 5 | The production leaderboard allowlist and migration 025 state; never re-run 023 or setup.sql in production. | **§2.4 query** |
+| 6 | **Is Beta 1.1's schema inside Pipeline Experiment?** If yes, an anonymously readable `public_profiles` and an `auth.users` trigger that creates a row for every participant would expose the count and sign-up times of research accounts. A failing trigger could also block sign-ups. The experiment sends no name metadata [V], so no names. | **§1a fingerprint and trigger query** (P1 if present) |
+| 7 | Schema `public` CREATE privilege for anon/authenticated. Relevant because 155 of 156 functions pin `search_path=public`. | **§1a query** |
 
 ### P1 (remaining)
 1. **Approve the commercial architecture** (`docs/COMMERCIAL_ARCHITECTURE.md`), then build the ledger, intro and routing RPCs locally with tests.
@@ -108,7 +119,7 @@ landing-redesign, launch-page, launch-updates. The recovery tags to create first
 3. **Alternate routes in University mode** and a promoted route panel (DESIGN.md §5–6).
 4. **Brand unification** via `packages/brand` tokens.
 5. **Enforce the CSP** per app after a clean preview.
-6. **Beta 1.1 decision** once the counts query is answered.
+6. Beta 1.1 and events: **no repair work** (owner). Extract reusable parts only when the commercial app needs them (`docs/REPO_RESTRUCTURE.md` §4).
 
 ### P2
 - **Experiment**
@@ -199,9 +210,9 @@ The stack is appropriate throughout.
 
 ## 8. Pending questions for the owner
 
-1. **Dashboard results** for A, B and C: Confirm email, signup and anonymous settings, redirect URLs, admin-account query, Beta 1.1 counts, 023/025 query.
+1. **Pipeline Experiment dashboard results** (`docs/SECURITY_REVIEW.md` §1a, §2.2–2.4): Confirm email, signup and anonymous settings, redirect URLs, the admin-account query, the fingerprint and trigger query, the schema CREATE query, the 023/025 query.
 2. **Vercel mapping:** which project serves which folder, the domains, and whether **Preview** env vars point at production Supabase (if they do, previews write real data).
-3. **Is the events app deployed?** Where, and does it have guests?
+3. **Vercel:** is there a project for `events/` or for the repo root (Beta 1.1)? If so, does either point at Pipeline Experiment? If they are unused, may they be paused?
 4. **Slider initial state:** keep "0% · Not well" before any touch, or show a neutral prompt? This affects research comparability.
 5. **Demo framing:** allow embedding (current) or deny?
 6. **Commercial architecture:** framework A (recommended) or B; mutual vs one-sided edges; who confirms completion; launch sign-in methods; enterprise karma model; what intermediaries see.
@@ -215,3 +226,56 @@ The stack is appropriate throughout.
 - The live sites, supabase.com and Supabase/Vercel APIs are blocked by the network policy. Nothing was tested against production. Supabase menu paths come from the repo and recent UI knowledge, marked by confidence.
 - Browser tests use Chromium only; no Safari, iOS or real touch devices.
 - Supabase-specific behaviour (real PostgREST, Auth, Realtime, Storage) is approximated by PGlite and a mock. Preview deployments are the next level of verification.
+
+---
+
+## 10. Guide for independent reviewers (e.g. another AI agent with repo access)
+
+**Scope of milestone 2.**
+- Branch: `claude/intelligent-feynman-pign49`, compared against `main` @ `278f460`.
+- No production systems were accessed. Every claim below is either reproducible from the repo or labelled as an owner statement or assumption.
+
+**How to verify locally.** CI runs all of these; the latest green run is on GitHub Actions for this branch.
+
+| Area | Command (run inside the folder) | Expected |
+|---|---|---|
+| landing | `node landing/test/challenge-core.test.mjs` | 13 checks passed |
+| demo | `npm ci && npm run typecheck && npm test && npm run build` | 35 tests pass |
+| events | `npm ci && npm run typecheck && npm test && npm run test:db` (needs local PostgreSQL 15+ binaries) | 8 unit tests pass; "all database tests passed", including the privilege snapshot and the wrong-project guard |
+| experiment | `npm ci && npm run typecheck && sh scripts/build-setup-sql.sh --check && npm run test:fresh-install && npm run test:abc-v2 && npm run test:karma-ack && npm run test:pipeline-challenge` | 22 / 77 / 58 / 41 checks pass |
+| experiment e2e | `PX_DATABASE_URL=postgres://postgres@127.0.0.1:54329/px npm run test:e2e && npm run test:mobile` (Postgres 16 on 54329; Playwright and Chromium) | 546 checks pass |
+
+**Commits on the branch, oldest first, with what to check:**
+
+| Commit | Claim | How to check |
+|---|---|---|
+| 3d1b1c9 | 8 skills vendored verbatim; no hooks or permissions | `.claude/skills/README.md` lists upstream commits; diff against upstream; `git show --stat`; no `settings.json` |
+| 26fc2ed | Initial docs | — |
+| af72404 | Headers added; no other change to `vercel.json` semantics | Parse old and new JSON and compare everything except `headers`. Test method: `docs/SECURITY_HEADERS.md` |
+| 136c634 | Inventory; `.gitignore` adds worktrees and env files | — |
+| 7bec6ab | Events revoke scoped to 21 functions; guard; same grants | `events/supabase/tests/expected_privileges.txt` and `wrong_project.sh`; `npm run test:db` |
+| 0b76939 | Proposals only | No code |
+| 90b7648 | Landing `--faint` #5b6378 → #7a8399 | WCAG contrast 5.31:1 on #05070d, 5.08:1 on #0b0e17 |
+| 4342a9e, 104fd06 | Docs | SQL in `docs/SECURITY_REVIEW.md` is read-only (no DML or DDL), and its owner queries return counts and booleans only |
+| 7fefdbf…7177232 | Demo fixes; karma logic moved to `demo/src/lib/karmaCore.ts` **unchanged** | `demo/src/**/*.test.ts`; compare `store.tsx` before and after |
+| 604a4a1 | Experiment slider: the focus style no longer paints the whole track; values, wording and events unchanged | `git show 604a4a1` touches only `CircularSlider.tsx` and CSS; e2e passes |
+| e70c63f | `setup.sql` regenerated (24 migrations); `--check`; drops 024's inner `begin/commit` so the file stays one transaction | `sh scripts/build-setup-sql.sh --check` |
+| b3f0ac4 | Fresh-install invariants | `npm run test:fresh-install` |
+| 3f4348e | The same focus fix in the demo dial | — |
+| 146e989 | CI | `.github/workflows/ci.yml`; Actions tab |
+| be8d491 + this commit | Docs updated for the owner's clarification | — |
+
+**Known limitations a reviewer should weigh:**
+- Supabase behaviour is emulated (PGlite, a mock PostgREST, local Postgres); real Auth, Realtime and Storage were not exercised.
+- Supabase dashboard menu names are best-effort, each marked with a confidence level.
+- Browser tests are Chromium only.
+- The CSP was checked only locally; it ships report-only.
+- The demo's "before" screenshots had Inter installed system-wide on the test machine.
+
+**Deliberately not done** (needs owner approval):
+- production migrations;
+- auth-setting changes;
+- creating Supabase or Vercel resources;
+- deleting branches;
+- folder restructuring;
+- feature development for the commercial app.
