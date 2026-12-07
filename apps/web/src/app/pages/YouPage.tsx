@@ -52,7 +52,7 @@ export function YouPage() {
             </section>
           </div>
 
-          <div className="section">
+          <div className="section you-aside">
             <section className="aside-block" aria-labelledby="karma-h">
               <h2 className="t-h2" id="karma-h">Karma</h2>
               <div className="karma-hero">

@@ -74,7 +74,7 @@ function CommunityRow({ c }: { c: Community }) {
 /** /app/c/:slug: members (no feed), your routing preference here, and leave. */
 export function CommunityPage({ slug }: { slug: string }) {
   const api = useApi();
-  const { toast } = useAppData();
+  const { toast, me } = useAppData();
   const all = useQuery(() => api.communityDiscover(null), []);
   const mine = useQuery(() => api.communityListMine(), []);
   const c = (mine.data ?? []).find((x) => x.slug === slug) ?? (all.data ?? []).find((x) => x.slug === slug);
@@ -87,7 +87,7 @@ export function CommunityPage({ slug }: { slug: string }) {
   const [filter, setFilter] = useState('');
 
   if (!c) return <div className="center-fill">{all.loading || mine.loading ? <Spinner /> : <div className="empty"><p>That community isn’t visible to you.</p><Link to="/app/c" className="link">All communities</Link></div>}</div>;
-  const shown = (members.data ?? []).filter((p) => !filter || `${p.display_name} ${p.headline ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const shown = (members.data ?? []).filter((p) => p.id !== me.id).filter((p) => !filter || `${p.display_name} ${p.headline ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
 
   return (
     <div className="page">
