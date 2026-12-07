@@ -63,6 +63,21 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           npm run test:db
 
+  v1-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: vercel.json parses
+        run: node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"
+
   v1-db:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
