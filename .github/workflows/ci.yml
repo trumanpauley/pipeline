@@ -76,6 +76,7 @@ jobs:
       - name: setup.sql is up to date with the migrations
         run: sh scripts/build-setup-sql.sh --check
       - run: npm run test:fresh-install
+      - run: npm run test:hardening
       - run: npm run test:abc-v2
       - run: npm run test:karma-ack
       - run: npm run test:pipeline-challenge
@@ -109,4 +110,7 @@ jobs:
       - run: npm run test:e2e
         env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
       - run: npm run test:mobile
+        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
+      - name: Hardening concurrency check (real Postgres, own database)
+        run: npm run test:hardening
         env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
