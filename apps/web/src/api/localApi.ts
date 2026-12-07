@@ -1,6 +1,7 @@
 import type { PipelineApi } from './PipelineApi';
 import {
-  ApiError, type Community, type FundingOption, type IntroRequest, type KarmaSummary, type MyProfile, type PublicProfile,
+  ApiError, type Community, type FundingOption, type IntroRequest, type IntroStatus, type JoinRequest, type KarmaSummary, type MyProfile,
+  type Notification, type NotificationKind, type OrgAdminOverview, type OrgMember, type OrgPolicy, type OrgSummary, type PublicProfile,
   type Relationship, type Route, type RouteHop, type UUID, type Visibility,
 } from './types';
 import { DEFAULT_ECONOMY, DEFAULT_ROUTING, introPrice, splitReward, type EconomyConfig, type RoutingConfig } from '../core/config';
@@ -10,7 +11,7 @@ import {
   LedgerError, balance, ensureAccount, heldFrom, holdForIntro, lifetimeEarned, orgAccountId, postTxn, refundIntro, settleIntro, SYSTEM, userAccountId,
 } from '../core/ledger';
 import { findCandidates, findRoutes, likelihoodBand, type EligibleEdge, type NodeFacts, type RoutingInput, type ScoredRoute } from '../core/routing';
-import { seedState, type Edge, type LocalIntro, type LocalState, type LocalUser } from './local/state';
+import { seedState, type Edge, type LocalIntro, type LocalNotification, type LocalState, type LocalUser, type OrgRole } from './local/state';
 
 /**
  * LOCAL DEVELOPMENT BACKEND. An in-memory implementation of docs/V1_API_CONTRACT.md over a synthetic
@@ -49,6 +50,12 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
   const R = opts.routing ?? DEFAULT_ROUTING;
   const E = opts.economy ?? DEFAULT_ECONOMY;
   const L = s.ledger;
+  // v0.3 fields, filled in for snapshots saved before they existed.
+  s.notifications ??= [];
+  s.debts ??= {};
+  s.consentLog ??= [];
+  s.exports ??= {};
+  s.orgPolicies ??= Object.fromEntries(s.orgs.map((o) => [o.id, { enabled: true, per_member_cap: o.per_member_cap, period: 'quarter' as const, max_price_per_request: null, eligible_community_ids: [] }]));
 
   const changed = () => opts.onChange?.(s);
   const nextId = (prefix: string) => `${prefix}-${(++s.seq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -57,7 +64,8 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
   // ---------- identity and visibility ----------
   const me = (): LocalUser => {
     const id = opts.currentUser();
-    if (!id || !s.users[id]) return fail('not_authenticated');
+    // A deleted account has no auth row any more (account_delete removes it).
+    if (!id || !s.users[id] || s.users[id].deleted) return fail('not_authenticated');
     return s.users[id];
   };
   /** Contract §6 (v0.2): before profile_upsert every RPC except public_config, profile_upsert and profile_me answers forbidden. */
@@ -69,6 +77,14 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
   const activeComms = (userId: string) => new Set(s.members.filter((m) => m.user_id === userId && m.status === 'active').map((m) => m.community_id));
   const sharedComms = (a: string, b: string) => { const A = activeComms(a); return [...activeComms(b)].filter((c) => A.has(c)); };
   const orgsOf = (userId: string) => s.orgMembers.filter((m) => m.user_id === userId).map((m) => m.org_id);
+  const orgRole = (userId: string, orgId: string): OrgRole | null => { const m = s.orgMembers.find((x) => x.user_id === userId && x.org_id === orgId); return m ? m.role ?? 'member' : null; };
+  const isOrgAdmin = (userId: string, orgId: string | null) => !!orgId && ['admin', 'owner'].includes(orgRole(userId, orgId) ?? '');
+  const policyOf = (orgId: string): OrgPolicy => s.orgPolicies![orgId] ?? { enabled: true, per_member_cap: s.orgs.find((o) => o.id === orgId)?.per_member_cap ?? 0, period: 'quarter', max_price_per_request: null, eligible_community_ids: [] };
+  const periodStart = (period: OrgPolicy['period']): number => {
+    const t = now();
+    const m = period === 'month' ? t.getUTCMonth() : period === 'quarter' ? t.getUTCMonth() - (t.getUTCMonth() % 3) : 0;
+    return Date.UTC(t.getUTCFullYear(), m, 1);
+  };
   const community = (id: string) => s.communities.find((c) => c.id === id);
 
   /** Profile visibility (D4/D5): yourself, `network` to any signed-in user, `community` to people who share an active community. */
@@ -92,6 +108,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
   const lifetime = (userId: string) => lifetimeEarned(L, userAccountId(userId));
   const publicProfile = (viewer: string, subjectId: string): PublicProfile => {
     const u = s.users[subjectId];
+    if (u.deleted) return { id: u.id, handle: '', display_name: 'Deleted account', headline: null, photo_url: null, lifetime_karma: 0, shared_communities: [] };
     return {
       id: u.id, handle: u.handle ?? '', display_name: u.display_name, headline: u.headline, photo_url: null,
       lifetime_karma: lifetime(u.id),
@@ -102,8 +119,8 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     ...publicProfile(u.id, u.id),
     shared_communities: [],
     discoverable: u.discoverable,
-    // There is no explicit "finish onboarding" RPC in the contract: a profile plus at least one community counts.
-    onboarding_complete: u.has_profile && s.members.some((m) => m.user_id === u.id && (m.status === 'active' || m.status === 'pending')),
+    // v0.3: stored, set only by profile_complete_onboarding.
+    onboarding_complete: !!u.onboarding_complete,
     karma_balance: balance(L, userAccountId(u.id)),
   });
 
@@ -199,14 +216,18 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     const out: FundingOption[] = [{ account: 'personal', label: 'Your karma', covers: Math.min(price, Math.max(0, balance(L, userAccountId(u)))) }];
     for (const orgId of orgsOf(u)) {
       const org = s.orgs.find((o) => o.id === orgId)!;
-      const room = Math.min(balance(L, orgAccountId(orgId)), org.per_member_cap - orgSpendBy(orgId, u));
-      if (room > 0) out.push({ account: 'organization', org_id: orgId, label: `Covered by ${org.name}`, covers: Math.min(price, room) });
+      const pol = policyOf(orgId);
+      if (!pol.enabled || !eligibleFor(pol, u)) continue;
+      const room = Math.min(balance(L, orgAccountId(orgId)), pol.per_member_cap - orgSpendBy(orgId, u));
+      const tooDear = pol.max_price_per_request !== null && price > pol.max_price_per_request;
+      if (room > 0) out.push({ account: 'organization', org_id: orgId, label: `Covered by ${org.name}`, covers: tooDear ? 0 : Math.min(price, room) });
     }
     return out;
   };
-  /** Org karma committed by one member (open holds plus settled): the policy cap applies to this. */
+  const eligibleFor = (pol: OrgPolicy, u: string) => !pol.eligible_community_ids.length || pol.eligible_community_ids.some((c) => activeComms(u).has(c));
+  /** Org karma committed by one member this policy period (open holds plus settled): the policy cap applies to this. */
   const orgSpendBy = (orgId: string, u: string) => s.intros
-    .filter((i) => i.requester === u && i.funding_org === orgId && (isOpen(i.status) || i.status === 'completed' || i.status === 'disputed'))
+    .filter((i) => i.requester === u && i.funding_org === orgId && Date.parse(i.created_at) >= periodStart(policyOf(orgId).period) && (isOpen(i.status) || i.status === 'completed' || i.status === 'disputed'))
     .reduce((a, i) => a + i.price, 0);
 
   const toRoute = (viewer: string, r: ScoredRoute, recommended: boolean): Route => {
@@ -258,9 +279,81 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       reasons = reasonsFor(viewer, viewer, i.route[0] ?? i.target);
     }
     return {
-      id: i.id, status: i.status, role, requester: publicProfile(viewer, i.requester), target: publicProfile(viewer, i.target),
+      id: i.id, status: viewStatus(i, viewer), role, requester: publicProfile(viewer, i.requester), target: publicProfile(viewer, i.target),
       next_person: next, position, message: i.message, reasons, price: i.price, expires_at: i.expires_at, created_at: i.created_at, resolved_at: i.resolved_at,
     };
+  };
+
+  /** P6: only the person who declined ever sees 'declined'; everyone else sees 'closed'. */
+  const decliner = (i: LocalIntro) => [...s.events].reverse().find((e) => e.intro_id === i.id && e.kind === 'decline')?.actor ?? null;
+  const viewStatus = (i: LocalIntro, viewer: string): IntroStatus => (i.status === 'declined' && decliner(i) !== viewer ? 'closed' : i.status);
+  /** Has the request reached this participant (so it is part of their history)? */
+  const reached = (i: LocalIntro, u: string) => {
+    if (i.requester === u) return true;
+    if (i.target === u) return atTarget(i);
+    const idx = i.route.indexOf(u);
+    return idx >= 0 && idx <= i.current_hop;
+  };
+
+  // ---------- notifications (app.notify) ----------
+  const notify = (user: string, kind: NotificationKind, ref: { intro?: string; community?: string; org?: string }, title: string, body: string) => {
+    if (!s.users[user] || s.users[user].deleted) return;
+    s.notifications!.push({ id: nextId('n'), user_id: user, kind, created_at: now().toISOString(), read_at: null, intro_id: ref.intro ?? null, community_id: ref.community ?? null, org_id: ref.org ?? null, title, body });
+  };
+  const nameOf = (u: string) => s.users[u]?.display_name || 'Someone';
+  const refundLine = (i: LocalIntro) => (i.price === 0 ? 'Nothing was held for it.' : i.funding_org ? `The ${i.price} karma went back to ${s.orgs.find((o) => o.id === i.funding_org)?.name ?? 'your organisation'}’s budget.` : `The ${i.price} karma it held is back in your balance.`);
+  /** Tells whoever holds the request now. Plain copy, no private data, never who declined. */
+  const notifyHolder = (i: LocalIntro, first: boolean) => {
+    const holder = currentActor(i);
+    if (!holder) return;
+    const kind = first ? 'intro_received' : 'intro_forwarded_to_you';
+    if (holder === i.target) {
+      notify(holder, kind, { intro: i.id }, `${nameOf(i.requester)} would like to meet you`, 'Accept, or decline quietly. Nobody is told if you say no.');
+    } else {
+      const left = i.route.length - i.route.indexOf(holder);
+      notify(holder, kind, { intro: i.id }, `${nameOf(i.requester)} would like an intro to ${nameOf(i.target)}`,
+        left === 1 ? `You know ${nameOf(i.target).split(' ')[0]}, so you’d introduce them directly.` : 'Pass it on, or decline quietly.');
+    }
+  };
+  const notifyAfter = (i: LocalIntro, action: IntroAction, actor: string) => {
+    const t = nameOf(i.target);
+    switch (action) {
+      case 'forward': notifyHolder(i, false); break;
+      case 'accept': notify(i.requester, 'intro_accepted', { intro: i.id }, `${t} is happy to be introduced`, 'Karma is paid once the introduction is confirmed.'); break;
+      case 'confirm': {
+        notify(i.requester, 'intro_completed', { intro: i.id }, `You’ve been introduced to ${t}`, i.price ? `Your ${i.price} karma went to the people who helped.` : 'Enjoy the conversation.');
+        const { perHop } = splitReward(i.price, i.route.length, E);
+        i.route.forEach((u, h) => { if (perHop[h] > 0) notify(u, 'intro_reward', { intro: i.id }, `You earned ${perHop[h]} karma`, `Thanks for helping ${nameOf(i.requester)} meet ${t}.`); });
+        break;
+      }
+      case 'decline': if (actor !== i.requester) notify(i.requester, 'intro_closed', { intro: i.id }, `Your request to ${t} couldn’t go ahead`, `${refundLine(i)} Nobody is told why, and that’s okay.`); break;
+      case 'expire': notify(i.requester, 'intro_expired', { intro: i.id }, `Your request to ${t} expired`, refundLine(i)); break;
+      case 'dispute': notify(actor, 'dispute_opened', { intro: i.id }, 'We’re looking into your report', 'Pipeline staff will review it. Karma stays where it is until then.'); break;
+      default: break;
+    }
+  };
+
+  /**
+   * Contract §7: a not-yet-reached hop over a revoked (private, hidden or removed) edge closes the request with a
+   * refund. The requester's own first hop never counts: own edges are always usable in one's own requests.
+   */
+  const sweepRevoked = (): number => {
+    let n = 0;
+    for (const i of s.intros) {
+      if (!isOpen(i.status) || i.status === 'accepted') continue;
+      const nodes = [i.requester, ...i.route, i.target];
+      for (let k = i.current_hop + 1; k < nodes.length - 1; k++) {
+        const e = edgeOf(nodes[k], nodes[k + 1]);
+        if (e && e.route_consent !== 'private' && !e.hidden) continue;
+        refundIntro(L, i.id, E.version, refundLabel, now().toISOString());
+        Object.assign(i, { status: 'closed' as IntroStatus, resolved_at: now().toISOString() });
+        s.events.push({ intro_id: i.id, actor: null, kind: 'closed_revoked', detail: {}, at: now().toISOString() });
+        notify(i.requester, 'intro_closed', { intro: i.id }, `Your request to ${nameOf(i.target)} couldn’t go ahead`, `${refundLine(i)} Nobody is told why, and that’s okay.`);
+        n++;
+        break;
+      }
+    }
+    return n;
   };
 
   const expireDue = (): number => {
@@ -271,6 +364,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       apply(i, 'expire', 'system');
       n++;
     }
+    n += sweepRevoked();
     if (n) changed();
     return n;
   };
@@ -294,6 +388,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     }
     Object.assign(i, { status: res.next.status, current_hop: res.next.current_hop, resolved_at: res.next.resolved_at, expires_at: res.next.expires_at, accepted_at: res.next.accepted_at });
     s.events.push({ intro_id: i.id, actor: actor === 'system' ? null : actor, kind: action, detail, at: now().toISOString() });
+    notifyAfter(i, action, actor);
   };
 
   const wrap = async <T>(fn: () => T): Promise<T> => {
@@ -410,8 +505,14 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
         status = 'active';
       } else if (c.join_policy === 'request') status = 'pending';
       else return fail('forbidden', 'invite only');
-      if (m) Object.assign(m, { status, role: 'member' });
-      else { m = { community_id: cid, user_id: u.id, role: 'member', status, routable: true }; s.members.push(m); }
+      const requested_at = status === 'pending' ? now().toISOString() : undefined;
+      if (m) Object.assign(m, { status, role: 'member', requested_at });
+      else { m = { community_id: cid, user_id: u.id, role: 'member', status, routable: true, requested_at }; s.members.push(m); }
+      if (status === 'pending') {
+        for (const mod of s.members.filter((x) => x.community_id === cid && x.status === 'active' && (x.role === 'moderator' || x.role === 'owner'))) {
+          notify(mod.user_id, 'join_request', { community: cid }, `${u.display_name} asked to join ${c.name}`, 'Approve, or decline quietly. Nobody is told about a decline.');
+        }
+      }
       return toCommunity(u.id, cid);
     }),
 
@@ -427,6 +528,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const m = s.members.find((x) => x.community_id === cid && x.user_id === u.id && x.status === 'active');
       if (!m) fail('not_found');
       m!.routable = !!routable;
+      s.consentLog!.push({ user_id: u.id, subject: cid, scope: 'community', value: routable ? 'routable' : 'not_routable', at: now().toISOString() });
     }),
 
     communityMembers: (cid, limit = 50, offset = 0) => wrap(() => {
@@ -455,6 +557,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       // v0.3 (P1): null keeps the current consent; a new edge starts private.
       const vis = checkVis(routeConsent ?? e?.route_consent ?? 'private');
       const t = now().toISOString();
+      if (!e || e.route_consent !== vis) s.consentLog!.push({ user_id: u.id, subject: person, scope: 'relationship', value: vis, at: t });
       if (e) Object.assign(e, { comfort, closeness, route_consent: vis, updated_at: t });
       else { e = { rater: u.id, ratee: person, comfort, closeness: closeness as Edge['closeness'], route_consent: vis, hidden: false, source: 'manual', updated_at: t }; s.edges.push(e); }
       return toRelationship(u.id, e);
@@ -465,6 +568,9 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const e = requireOwnEdge(u.id, person);
       e.route_consent = checkVis(routeConsent);
       e.updated_at = now().toISOString();
+      s.consentLog!.push({ user_id: u.id, subject: person, scope: 'relationship', value: e.route_consent, at: e.updated_at });
+      // Revocation is immediate: new searches stop using it now, and a not-yet-reached hop closes (contract §7).
+      sweepRevoked();
       return toRelationship(u.id, e);
     }),
 
@@ -518,8 +624,11 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       let fundingOrg: string | null = null;
       if (funding === 'organization') {
         if (!orgId || !orgsOf(u.id).includes(orgId)) fail('forbidden', 'org');
-        const org = s.orgs.find((o) => o.id === orgId)!;
-        if (orgSpendBy(orgId!, u.id) + price > org.per_member_cap) fail('budget_exceeded');
+        const pol = policyOf(orgId!);
+        if (!pol.enabled) fail('forbidden', 'policy_disabled');
+        if (!eligibleFor(pol, u.id)) fail('forbidden', 'not_eligible');
+        if (pol.max_price_per_request !== null && price > pol.max_price_per_request) fail('budget_exceeded', 'max_price');
+        if (orgSpendBy(orgId!, u.id) + price > pol.per_member_cap) fail('budget_exceeded');
         account = orgAccountId(orgId!);
         fundingOrg = orgId!;
       }
@@ -535,6 +644,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       };
       s.intros.push(i);
       s.events.push({ intro_id: id, actor: u.id, kind: 'requested', detail: {}, at: i.created_at });
+      notifyHolder(i, true);
       return toIntro(i, u.id);
     }),
 
@@ -542,7 +652,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const u = meWithProfile();
       return s.intros
         .filter((i) => (isOpen(i.status) && currentActor(i) === u.id && i.route.includes(u.id))
-          || (i.target === u.id && atTarget(i) && i.status !== 'declined' && i.status !== 'cancelled'))
+          || (i.target === u.id && atTarget(i) && i.status !== 'declined' && i.status !== 'cancelled' && i.status !== 'closed'))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((i) => toIntro(i, u.id));
     }),
@@ -620,20 +730,203 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
         .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
         .slice(0, 20)
         .map((t) => ({ id: t.id, kind: t.kind, amount: sums.get(t.id)!, created_at: t.created_at, label: KARMA_LABEL[t.kind] ?? 'Karma' }));
-      return { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), debt: 0, recent };
+      return { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), debt: Math.max(0, s.debts![u.id] ?? 0), recent };
     }),
 
-    // v0.3 methods: not yet modelled by the in-memory backend (milestone 4 work in progress).
-    profileCompleteOnboarding: notYet, introHistory: notYet, notificationsList: notYet,
-    notificationsUnreadCount: notYet, notificationsMarkRead: notYet, communityJoinRequests: notYet,
-    communityJoinDecide: notYet, orgListMine: notYet, orgAdminOverview: notYet, orgMembers: notYet,
-    orgPolicySet: notYet, accountExport: notYet, accountDelete: notYet,
-  };
-  return api;
-}
+    // ---------- v0.3 (contract §7) ----------
+    profileCompleteOnboarding: () => mutate(() => {
+      const u = meWithProfile();
+      if (!s.members.some((m) => m.user_id === u.id && (m.status === 'active' || m.status === 'pending'))) fail('invalid_state', 'no_community');
+      u.onboarding_complete = true;
+      return myProfile(u);
+    }),
 
-function notYet(): Promise<never> {
-  return Promise.reject(new Error('not implemented in the local backend yet (contract v0.3)'));
+    introHistory: (limit = 50, before = null) => wrap(() => {
+      const u = meWithProfile();
+      const n = Math.max(1, Math.min(100, limit || 50));
+      const cut = before ? Date.parse(before) : Infinity;
+      if (before && Number.isNaN(cut)) fail('invalid_input', 'p_before');
+      return s.intros.filter((i) => roleOf(i, u.id) && reached(i, u.id) && Date.parse(i.created_at) < cut)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, n).map((i) => toIntro(i, u.id));
+    }),
+
+    notificationsList: (limit = 50, before = null) => wrap((): Notification[] => {
+      const u = meWithProfile();
+      const n = Math.max(1, Math.min(100, limit || 50));
+      return s.notifications!.filter((x) => x.user_id === u.id && (!before || x.created_at < before))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)).slice(0, n)
+        .map(({ user_id: _owner, ...rest }: LocalNotification) => rest);
+    }),
+
+    notificationsUnreadCount: () => wrap(() => {
+      const u = meWithProfile();
+      return { unread: s.notifications!.filter((x) => x.user_id === u.id && !x.read_at).length };
+    }),
+
+    notificationsMarkRead: (ids = null) => mutate(() => {
+      const u = meWithProfile();
+      const t = now().toISOString();
+      const want = ids ? new Set(ids) : null;
+      for (const x of s.notifications!) if (x.user_id === u.id && !x.read_at && (!want || want.has(x.id))) x.read_at = t;
+      return { unread: s.notifications!.filter((x) => x.user_id === u.id && !x.read_at).length };
+    }),
+
+    communityJoinRequests: (cid) => wrap((): JoinRequest[] => {
+      const u = meWithProfile();
+      requireModerator(u.id, cid);
+      return s.members.filter((m) => m.community_id === cid && m.status === 'pending')
+        .sort((a, b) => (a.requested_at ?? '').localeCompare(b.requested_at ?? ''))
+        // Moderators see who asked, whatever that person's discoverability: they asked to be let in.
+        .map((m) => ({ user: publicProfile(u.id, m.user_id), requested_at: m.requested_at ?? now().toISOString() }));
+    }),
+
+    communityJoinDecide: (cid, user, approve) => mutate(() => {
+      const u = meWithProfile();
+      const c = requireModerator(u.id, cid);
+      const m = s.members.find((x) => x.community_id === cid && x.user_id === user && x.status === 'pending');
+      if (!m) { fail('not_found'); return; }
+      if (approve) {
+        m.status = 'active';
+        notify(user, 'join_approved', { community: cid }, `You’re in ${c.name}`, 'Members here can now find you and route intros through the people you share.');
+      } else {
+        // Silent: the request simply disappears, and the person is not told (contract §7).
+        s.members.splice(s.members.indexOf(m), 1);
+      }
+      const who = nameOf(user);
+      for (const x of s.notifications!) if (x.kind === 'join_request' && x.community_id === cid && !x.read_at && x.title.startsWith(who)) x.read_at = now().toISOString();
+    }),
+
+    orgListMine: () => wrap((): OrgSummary[] => {
+      const u = meWithProfile();
+      return s.orgMembers.filter((m) => m.user_id === u.id).map((m) => toOrg(m.org_id, m.role ?? 'member'));
+    }),
+
+    orgAdminOverview: (orgId) => wrap((): OrgAdminOverview => {
+      const u = meWithProfile();
+      const role = requireOrgAdmin(u.id, orgId);
+      const pol = policyOf(orgId);
+      const start = periodStart(pol.period);
+      const memberIds = new Set(s.orgMembers.filter((m) => m.org_id === orgId).map((m) => m.user_id).filter((id) => !s.users[id]?.deleted));
+      const inPeriod = s.intros.filter((i) => memberIds.has(i.requester) && Date.parse(i.created_at) >= start);
+      const count = (...st: IntroStatus[]) => inPeriod.filter((i) => st.includes(i.status)).length;
+      const spent = s.intros.filter((i) => i.funding_org === orgId && Date.parse(i.created_at) >= start && (isOpen(i.status) || i.status === 'completed' || i.status === 'disputed')).reduce((a, i) => a + i.price, 0);
+      return {
+        org: toOrg(orgId, role), member_count: memberIds.size,
+        communities: s.communities.filter((c) => c.org_id === orgId).map((c) => ({
+          id: c.id, name: c.name,
+          member_count: s.members.filter((m) => m.community_id === c.id && m.status === 'active').length,
+          pending_requests: s.members.filter((m) => m.community_id === c.id && m.status === 'pending').length,
+        })),
+        budget: { balance: balance(L, orgAccountId(orgId)), spent_this_period: spent, period: pol.period },
+        policy: { ...pol, eligible_community_ids: [...pol.eligible_community_ids] },
+        intros_this_period: { requested: inPeriod.length, completed: count('completed'), closed: count('declined', 'closed'), expired: count('expired') },
+      };
+    }),
+
+    orgMembers: (orgId, limit = 50, offset = 0) => wrap((): OrgMember[] => {
+      const u = meWithProfile();
+      requireOrgAdmin(u.id, orgId);
+      const n = Math.max(1, Math.min(100, limit || 50));
+      const o = Math.max(0, offset || 0);
+      return s.orgMembers.filter((m) => m.org_id === orgId && !s.users[m.user_id]?.deleted && s.users[m.user_id]?.has_profile)
+        .map((m) => ({ ...publicProfile(u.id, m.user_id), role: m.role ?? 'member' }))
+        .sort((a, b) => a.display_name.localeCompare(b.display_name)).slice(o, o + n);
+    }),
+
+    orgPolicySet: (orgId, policy) => mutate((): OrgPolicy => {
+      const u = meWithProfile();
+      requireOrgAdmin(u.id, orgId);
+      const p = policy as Partial<OrgPolicy> | null;
+      if (!p || typeof p !== 'object') return fail('invalid_input', 'policy');
+      const int = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+      if (typeof p.enabled !== 'boolean') fail('invalid_input', 'enabled');
+      if (!int(p.per_member_cap, 0, 100_000)) fail('invalid_input', 'per_member_cap');
+      if (!['month', 'quarter', 'year'].includes(p.period as string)) fail('invalid_input', 'period');
+      if (p.max_price_per_request !== null && !int(p.max_price_per_request, 1, 100_000)) fail('invalid_input', 'max_price_per_request');
+      const ids = p.eligible_community_ids;
+      if (!Array.isArray(ids) || ids.some((c) => community(c)?.org_id !== orgId)) fail('invalid_input', 'eligible_community_ids');
+      const next: OrgPolicy = { enabled: p.enabled!, per_member_cap: p.per_member_cap!, period: p.period!, max_price_per_request: p.max_price_per_request ?? null, eligible_community_ids: [...new Set(ids!)] };
+      s.orgPolicies![orgId] = next;
+      s.events.push({ intro_id: '', actor: u.id, kind: 'org_policy_set', detail: { org: orgId }, at: now().toISOString() }); // audit
+      return next;
+    }),
+
+    accountExport: () => mutate((): Record<string, unknown> => {
+      const u = meWithProfile();
+      const last = s.exports![u.id];
+      if (last && now().getTime() - Date.parse(last) < 60_000) fail('rate_limited', 'export');
+      s.exports![u.id] = now().toISOString();
+      const acct = userAccountId(u.id);
+      const mineTxns = new Set(L.entries.filter((e) => e.account_id === acct).map((e) => e.txn_id));
+      return {
+        exported_at: now().toISOString(),
+        note: 'Everything Pipeline holds about you. Only your own ratings are included; nobody else’s ever are.',
+        profile: { ...myProfile(u), email: u.email, created_at: u.created_at },
+        memberships: s.members.filter((m) => m.user_id === u.id).map((m) => ({ community: community(m.community_id)?.name, role: m.role, status: m.status, routable: m.routable })),
+        organizations: s.orgMembers.filter((m) => m.user_id === u.id).map((m) => ({ org: s.orgs.find((o) => o.id === m.org_id)?.name, role: m.role ?? 'member' })),
+        relationships: s.edges.filter((e) => e.rater === u.id).map((e) => ({ person: s.users[e.ratee]?.display_name, comfort: e.comfort, closeness: e.closeness, route_consent: e.route_consent, hidden: e.hidden, updated_at: e.updated_at })),
+        intros: s.intros.filter((i) => roleOf(i, u.id) && reached(i, u.id)).map((i) => toIntro(i, u.id)),
+        karma: {
+          summary: { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), debt: s.debts![u.id] ?? 0 },
+          transactions: L.txns.filter((t) => mineTxns.has(t.id)).map((t) => ({
+            id: t.id, kind: t.kind, label: t.label, created_at: t.created_at,
+            entries: L.entries.filter((e) => e.txn_id === t.id && e.account_id === acct).map((e) => ({ amount: e.amount, counts_as_earned: e.counts_as_earned })),
+          })),
+        },
+        notifications: s.notifications!.filter((x) => x.user_id === u.id).map(({ user_id: _owner, ...rest }) => rest),
+        consent_history: s.consentLog!.filter((c) => c.user_id === u.id).map((c) => ({
+          scope: c.scope, value: c.value, at: c.at, subject: c.scope === 'relationship' ? s.users[c.subject]?.display_name : community(c.subject)?.name,
+        })),
+      };
+    }),
+
+    accountDelete: (confirmHandle) => mutate((): { deleted: true } => {
+      const u = meWithProfile();
+      if ((confirmHandle ?? '').trim().toLowerCase() !== u.handle) fail('invalid_input', 'confirm_handle');
+      const t = now().toISOString();
+      // 1. Close every open intro the caller is part of, with refunds.
+      for (const i of s.intros) {
+        if (!isOpen(i.status) || !roleOf(i, u.id)) continue;
+        refundIntro(L, i.id, E.version, refundLabel, t);
+        const status: IntroStatus = i.requester === u.id ? 'cancelled' : 'closed';
+        Object.assign(i, { status, resolved_at: t });
+        s.events.push({ intro_id: i.id, actor: null, kind: 'closed_account_deleted', detail: {}, at: t });
+        if (i.requester !== u.id) notify(i.requester, 'intro_closed', { intro: i.id }, i.target === u.id ? 'An intro request couldn’t go ahead' : `Your request to ${nameOf(i.target)} couldn’t go ahead`, `${refundLine(i)} Nobody is told why, and that’s okay.`);
+      }
+      // 2. Edges from and to the caller, memberships, notifications, org roles, consent history.
+      s.edges = s.edges.filter((e) => e.rater !== u.id && e.ratee !== u.id);
+      s.members = s.members.filter((m) => m.user_id !== u.id);
+      s.orgMembers = s.orgMembers.filter((m) => m.user_id !== u.id);
+      s.notifications = s.notifications!.filter((x) => x.user_id !== u.id);
+      s.consentLog = s.consentLog!.filter((c) => c.user_id !== u.id);
+      // 3. Forfeit the balance to the system account (audited), then tombstone the profile.
+      const acct = userAccountId(u.id);
+      const left = balance(L, acct);
+      if (left > 0) postTxn(L, { kind: 'adjustment', idempotency_key: `delete:${u.id}`, economy_version: E.version, label: 'Account deleted', now: t, entries: [{ account_id: acct, amount: -left }, { account_id: SYSTEM, amount: left }] });
+      Object.assign(u, { email: `deleted:${u.id}`, handle: null, display_name: '', headline: null, discoverable: 'private', has_profile: false, deleted: true });
+      s.events.push({ intro_id: '', actor: null, kind: 'account_deleted', detail: {}, at: t }); // audit row with no personal data
+      return { deleted: true };
+    }),
+  };
+
+  function requireModerator(userId: string, cid: string) {
+    const c = community(cid);
+    if (!c) return fail('not_found');
+    const m = s.members.find((x) => x.community_id === cid && x.user_id === userId && x.status === 'active');
+    if (!(m && (m.role === 'moderator' || m.role === 'owner')) && !isOrgAdmin(userId, c.org_id)) fail('forbidden');
+    return c;
+  }
+  function requireOrgAdmin(userId: string, orgId: string): OrgRole {
+    if (!s.orgs.some((o) => o.id === orgId)) fail('not_found');
+    const role = orgRole(userId, orgId);
+    if (role !== 'admin' && role !== 'owner') fail('forbidden');
+    return role!;
+  }
+  function toOrg(orgId: string, role: OrgRole): OrgSummary {
+    const o = s.orgs.find((x) => x.id === orgId)!;
+    return { id: o.id, name: o.name, slug: o.slug, kind: o.kind, my_role: role };
+  }
+  return api;
 }
 
 /** Same labels as api.karma_summary, so both backends read alike. */

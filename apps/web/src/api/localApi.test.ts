@@ -209,7 +209,7 @@ describe('intro lifecycle', () => {
     expect(reconcile(t.api.state.ledger)).toEqual([]);
   });
 
-  it('declines silently: the requester sees "declined" with no hint of who, and is refunded in full', async () => {
+  it('declines silently: the requester sees "closed" (v0.3, P6) with no hint of who, and is refunded in full', async () => {
     const t = setup();
     const start = (await t.api.karmaSummary()).balance;
     const { intro, route } = await sendToMira(t);
@@ -217,7 +217,7 @@ describe('intro lifecycle', () => {
     await t.api.introDecline(intro.id);
     t.as('jordan-lee');
     const sent = (await t.api.introSent()).find((i) => i.id === intro.id)!;
-    expect(sent.status).toBe('declined');
+    expect(sent.status).toBe('closed');
     expect(sent.next_person).toBeNull();
     expect(sent.position).toBeNull();
     expect((await t.api.karmaSummary()).balance).toBe(start);
@@ -251,7 +251,7 @@ describe('intro lifecycle', () => {
     expect(theo.next_person?.id).toBe(uid('maya-johnson'));
     expect(theo.position).toEqual({ hop: 2, of: 3 });
     const victor = (await t.api.introSent()).find((i) => i.id === 'intro-jordan-victor')!;
-    expect(victor.status).toBe('declined');
+    expect(victor.status).toBe('closed'); // v0.3 (P6)
     expect(victor.next_person).toBeNull();
     expect(victor.position).toBeNull();
   });
@@ -365,7 +365,9 @@ describe('profiles and communities', () => {
     expect((await t.api.communityJoin('c-halden')).my_status).toBe('active'); // domain match
     expect((await t.api.communityJoin('c-founders')).my_status).toBe('pending'); // request
     expect(await code(t.api.communityJoin('c-northgate'))).toBe('not_found'); // other org's community is invisible
-    expect((await t.api.profileMe()).onboarding_complete).toBe(true);
+    // v0.3: joining no longer completes onboarding by itself; profile_complete_onboarding does.
+    expect((await t.api.profileMe()).onboarding_complete).toBe(false);
+    expect((await t.api.profileCompleteOnboarding()).onboarding_complete).toBe(true);
     const taken = await t.api.profileUpsert('jordan-lee', 'X', null, 'community').catch((e: unknown) => e);
     expect(taken).toBeInstanceOf(ApiError);
     expect((taken as ApiError).code).toBe('duplicate_request');

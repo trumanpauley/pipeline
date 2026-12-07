@@ -27,6 +27,7 @@ export const COMMUNITIES: SeedCommunity[] = [
   { id: 'c-founders', org_id: 'org-halden', name: 'Halden Founders Circle', slug: 'halden-founders', hue: 268, blurb: 'Halden people building companies, and the people who back them.', visibility: 'org', join_policy: 'request' },
   { id: 'c-northgate', org_id: 'org-northgate', name: 'Northgate', slug: 'northgate', hue: 210, blurb: 'Everyone at Northgate.', visibility: 'org', join_policy: 'domain' },
   { id: 'c-product', org_id: 'org-northgate', name: 'Northgate Product Guild', slug: 'northgate-product', hue: 160, blurb: 'Product, design and research across Northgate.', visibility: 'org', join_policy: 'open' },
+  { id: 'c-insights', org_id: 'org-northgate', name: 'Northgate Insights Circle', slug: 'northgate-insights', hue: 288, blurb: 'Analysts and researchers sharing methods across Northgate.', visibility: 'org', join_policy: 'request' },
   { id: 'c-climate', org_id: null, name: 'Climate Builders', slug: 'climate-builders', hue: 140, blurb: 'Operators, engineers and investors working on climate.', visibility: 'public', join_policy: 'open' },
   { id: 'c-fintech', org_id: null, name: 'Fintech Operators', slug: 'fintech-operators', hue: 36, blurb: 'People running finance products, from seed to scale.', visibility: 'public', join_policy: 'open' },
 ];
@@ -78,6 +79,15 @@ export const PEOPLE: SeedPerson[] = [
   { key: 'noor-khalil', name: 'Noor Khalil', headline: 'Rower and biology student, Halden ’25', email: 'noor@halden.example', discoverable: 'community', communities: [H, R] },
   { key: 'paul-novak', name: 'Paul Novak', headline: 'Legal counsel at Northgate', email: 'paul@northgate.example', discoverable: 'private', communities: [N] },
   { key: 'selin-kaya', name: 'Selin Kaya', headline: 'Head of talent at Tidewater Ventures', email: 'selin@tidewater.example', discoverable: 'network', communities: [X] },
+];
+
+/** Memberships added after the background graph is generated (moderation queue and a community Jordan owns). */
+export const LATE_MEMBERS: { key: string; community: string; status: 'active' | 'pending'; role?: 'member' | 'moderator' | 'owner'; daysAgo?: number }[] = [
+  { key: 'jordan-lee', community: 'c-insights', status: 'active', role: 'owner' },
+  { key: 'wei-zhang', community: 'c-insights', status: 'active' },
+  { key: 'lena-fischer', community: 'c-insights', status: 'active' },
+  { key: 'omar-haddad', community: 'c-insights', status: 'pending', daysAgo: 1.5 },
+  { key: 'chloe-martin', community: 'c-insights', status: 'pending', daysAgo: 0.5 },
 ];
 
 /** [rater, ratee, comfort, closeness, consent]. Hand-placed edges that make interesting, diverse routes. */
