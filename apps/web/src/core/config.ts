@@ -6,51 +6,54 @@
 
 export interface RoutingConfig {
   version: number;
-  /** Weights inside the logistic hop model (contract §4). */
+  /** Weights inside the logistic hop model (contract §4). Names as in `app.routing_config` (w_help → w_helpfulness). */
   w_comfort: number;
   w_strength: number;
   w_trust: number;
   w_helpfulness: number;
   w_karma: number;
   bias: number;
-  /** Cap on ln(1 + lifetime karma). */
+  /** Cap on ln(1 + lifetime karma). Validation requires w_karma × karma_cap ≤ 0.2 (≤ ±0.05 on hop_p). */
   karma_cap: number;
-  /** The karma term may move hop_p by at most this much (contract §4: ±0.05). */
-  karma_max_delta: number;
   /** Multiplier (1 − hop_penalty)^(k−1) per extra intermediary. */
   hop_penalty: number;
-  /** Comfort (0–100) below which an edge is excluded. Default: the "not comfortable" band. */
+  /** Comfort (0–100) below which an edge is excluded. */
   comfort_floor: number;
-  /** Logit penalty when comfort is unknown (strength-only with a penalty, §6.2). */
-  unknown_comfort_penalty: number;
+  /** Comfort (0–1) assumed when it is unknown (a penalty: lower than a comfortable rating). */
+  unknown_comfort: number;
   max_intermediaries: number;
-  /** Alternates must differ in the first intermediary or share at most this share of their nodes. */
+  /** Alternates must differ in the first intermediary or share at most this share of their nodes (fixed at 0.5 in SQL). */
   diversity_max_shared: number;
   /** Top-N edges per node kept during expansion. */
   degree_cap: number;
+  /** Beta prior for helpfulness = (completed + a) / (asked + a + b). */
+  helpfulness_prior_a: number;
+  helpfulness_prior_b: number;
   /** route_p thresholds for likelihood bands. */
   band_high: number;
   band_medium: number;
 }
 
+/** Mirrors routing_config v1 seeded in apps/web/supabase (20261207000001_foundation.sql). Placeholders. */
 export const DEFAULT_ROUTING: RoutingConfig = {
   version: 1,
-  w_comfort: 3.2,
-  w_strength: 2.2,
+  w_comfort: 3.0,
+  w_strength: 1.5,
   w_trust: 1.0,
-  w_helpfulness: 0.9,
-  w_karma: 0.12,
-  bias: -2.6,
-  karma_cap: 6,
-  karma_max_delta: 0.05,
-  hop_penalty: 0.12,
-  comfort_floor: 15,
-  unknown_comfort_penalty: 0.9,
+  w_helpfulness: 0.5,
+  w_karma: 0.04,
+  bias: -2.0,
+  karma_cap: 5.0,
+  hop_penalty: 0.10,
+  comfort_floor: 25,
+  unknown_comfort: 0.30,
   max_intermediaries: 3,
   diversity_max_shared: 0.5,
   degree_cap: 200,
-  band_high: 0.42,
-  band_medium: 0.2,
+  helpfulness_prior_a: 2.0,
+  helpfulness_prior_b: 2.0,
+  band_high: 0.55,
+  band_medium: 0.30,
 };
 
 export interface EconomyConfig {
@@ -78,7 +81,7 @@ export const DEFAULT_ECONOMY: EconomyConfig = {
   expiry_hours: { per_hop: 72, confirm: 168 },
   retry_cooldown_hours: 168,
   rate_limits: { intro_requests_per_day: 20 },
-  dispute_window_days: 7,
+  dispute_window_days: 14,
 };
 
 export const introPrice = (k: number, cfg: EconomyConfig): number => {

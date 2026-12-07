@@ -2,34 +2,42 @@ import type { RoutingConfig } from './config';
 import { sha256Hex } from './sha256';
 
 /**
- * Route scoring and search (contract §4, COMMERCIAL_ARCHITECTURE §6.2). Pure functions with no I/O,
- * so the same rules can be ported to `app.routes_find_core` and tested on hand-built graphs.
+ * Route scoring and search: a faithful TypeScript port of `app.hop_z` and `app.routes_find_core`
+ * (apps/web/supabase/migrations/20261207000005_routing.sql). **The SQL is the source of truth**; the
+ * parity tests in src/api/pglite/parity.test.ts run both on the same graphs and compare route node
+ * sequences, order, bands and prices. Change both together.
  *
- *   hop_p   = σ(w_c·comfort + w_s·strength + w_t·trust + w_h·helpfulness + w_k·min(cap, ln(1+lifetime)) + b)
- *   route_p = Π hop_p · (1 − hop_penalty)^(k−1)
+ *   hop_z   = w_c·comfort + w_s·strength + w_t·trust + w_h·helpfulness + w_k·min(cap, ln(1+lifetime)) + b
+ *   hop_p   = σ(hop_z)
+ *   route_p = Π hop_p · (1 − hop_penalty)^(k−1)        (computed as exp(Σ −ln(1+e^−z)), as the SQL does)
+ *
+ * The karma term only applies to intermediaries, and `routingConfigValid` (= `app.routing_weights_valid`)
+ * requires w_karma·karma_cap ≤ 0.2, which bounds its influence on hop_p to ±0.05 (σ' ≤ 0.25).
  *
  * The caller (the server) decides which edges are *eligible* under consent and visibility (D4) and passes
- * only those. This module then applies the scoring exclusions: hidden edges, comfort below the floor,
- * the requester or target as an intermediary, and revisited nodes. Raw scores stay inside the server;
- * the API layer converts them to a likelihood band.
+ * only those, plus all of the requester's own edges. This module applies the scoring exclusions (hidden
+ * edges, comfort below the floor, the requester or target as an intermediary, revisits), the bounded
+ * meet-in-the-middle search with its degree caps, and the diversity rule. Raw scores stay server-side.
  */
 
-/** A directed edge u→v: u would be asking (or forwarding to) v. Features are already normalised. */
+/** A directed edge u→v: u would be asking (or forwarding to) v. */
 export interface EligibleEdge {
   from: string;
   to: string;
-  /** u's private comfort asking v, 0–100. Null = unknown (strength-only with a penalty). */
+  /** u's private comfort asking v, 0–100. Null = unknown: `unknown_comfort` is used instead. */
   comfort: number | null;
-  /** 0–1: closeness, mutual edge, shared communities. */
+  /** 1–5 or null. Only used to order edges for the degree cap (as the SQL does). */
+  closeness?: number | null;
+  /** 0–1, see `strengthFeature`. */
   strength: number;
-  /** 0–1: verified shared org or community, completed intros between the pair. */
+  /** 0–1, see `trustFeature`. */
   trust: number;
   hidden?: boolean;
 }
 
 /** Non-private facts about a person who could act as an intermediary. */
 export interface NodeFacts {
-  /** 0–1, smoothed completion rate. */
+  /** 0–1, see `helpfulnessFeature`. */
   helpfulness: number;
   lifetime_karma: number;
 }
@@ -52,28 +60,56 @@ export interface ScoredRoute {
   score: number;
 }
 
-const NEUTRAL: NodeFacts = { helpfulness: 0.5, lifetime_karma: 0 };
-const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
+// ---------------------------------------------------------------------------
+// Features (mirrors the sub-expressions of app.hop_z)
+// ---------------------------------------------------------------------------
 
-/**
- * Probability that hop u→v goes ahead. `v` facts are used only when v is an intermediary; for the final
- * hop to the target they are neutral, so a target's karma never changes which route is recommended.
- * The karma term's effect is clamped to ±karma_max_delta, so it can never override comfort, strength or trust.
- */
-export function hopProbability(edge: EligibleEdge, v: NodeFacts | null, cfg: RoutingConfig): number {
-  const facts = v ?? NEUTRAL;
-  const comfortTerm = edge.comfort === null
-    ? cfg.w_comfort * 0.35 - cfg.unknown_comfort_penalty
-    : cfg.w_comfort * (edge.comfort / 100);
-  const base = comfortTerm + cfg.w_strength * edge.strength + cfg.w_trust * edge.trust
-    + cfg.w_helpfulness * (facts.helpfulness - 0.5) + cfg.bias;
-  const pNoKarma = sigmoid(base);
-  const karma = Math.min(cfg.karma_cap, Math.log1p(Math.max(0, facts.lifetime_karma)));
-  const pWithKarma = sigmoid(base + cfg.w_karma * karma);
-  const delta = Math.max(-cfg.karma_max_delta, Math.min(cfg.karma_max_delta, pWithKarma - pNoKarma));
-  return pNoKarma + delta;
+/** 0.5·closeness + 0.25·(reverse edge exists, not hidden) + 0.25·min(1, shared active communities / 2). Null closeness counts as 0.25. */
+export function strengthFeature(f: { closeness: number | null; reverse: boolean; sharedCommunities: number }): number {
+  return 0.5 * (f.closeness === null ? 0.25 : (f.closeness - 1) / 4) + 0.25 * (f.reverse ? 1 : 0) + 0.25 * Math.min(1, f.sharedCommunities / 2);
 }
 
+/** 0.5·(share an org) + 0.5·min(1, completed intros between the pair / 2). */
+export function trustFeature(f: { sharedOrg: boolean; pairCompleted: number }): number {
+  return 0.5 * (f.sharedOrg ? 1 : 0) + 0.5 * Math.min(1, f.pairCompleted / 2);
+}
+
+/** Bayesian-smoothed completion rate: (completed + a) / (asked + a + b), from `app.intermediary_stats`. */
+export function helpfulnessFeature(f: { asked: number; completed: number }, cfg: RoutingConfig): number {
+  return (f.completed + cfg.helpfulness_prior_a) / (f.asked + cfg.helpfulness_prior_a + cfg.helpfulness_prior_b);
+}
+
+const NEUTRAL_KARMA = 0;
+
+/**
+ * The hop logit, in the same term order as app.hop_z. For the final hop to the target (`v` = null) the
+ * helpfulness term uses the prior mean and there is no karma term, so a target's karma never changes
+ * which route is recommended.
+ */
+export function hopZ(edge: Pick<EligibleEdge, 'comfort' | 'strength' | 'trust'>, v: NodeFacts | null, cfg: RoutingConfig): number {
+  const comfort = edge.comfort === null ? cfg.unknown_comfort : edge.comfort / 100;
+  const help = v === null
+    ? cfg.helpfulness_prior_a / (cfg.helpfulness_prior_a + cfg.helpfulness_prior_b)
+    : v.helpfulness;
+  const karma = v === null ? 0.0 : cfg.w_karma * Math.min(cfg.karma_cap, Math.log(1 + Math.max(NEUTRAL_KARMA, v.lifetime_karma)));
+  return cfg.w_comfort * comfort + cfg.w_strength * edge.strength + cfg.w_trust * edge.trust + cfg.w_helpfulness * help + karma + cfg.bias;
+}
+
+const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
+
+/** Probability that hop u→v goes ahead. `v` = null for the hop that ends at the target. */
+export function hopProbability(edge: Pick<EligibleEdge, 'comfort' | 'strength' | 'trust'>, v: NodeFacts | null, cfg: RoutingConfig): number {
+  return sigmoid(hopZ(edge, v, cfg));
+}
+
+/** route_p from hop logits, computed exactly as the SQL does: exp(Σ −ln(1 + e^−z)) · (1 − pen)^max(k−1, 0). */
+export function routeProbabilityFromZ(zs: number[], cfg: RoutingConfig): number {
+  let s = 0;
+  for (const z of zs) s += -Math.log(1 + Math.exp(-z));
+  return Math.exp(s) * Math.pow(1 - cfg.hop_penalty, Math.max(zs.length - 2, 0));
+}
+
+/** route_p from hop probabilities (Π hop_p · (1 − hop_penalty)^(k−1)). */
 export function routeProbability(hopP: number[], cfg: RoutingConfig): number {
   const k = hopP.length - 1; // intermediaries
   return hopP.reduce((a, b) => a * b, 1) * Math.pow(1 - cfg.hop_penalty, Math.max(0, k - 1));
@@ -88,64 +124,107 @@ export function routeId(nodes: string[]): string {
   return sha256Hex(nodes.join(',')).slice(0, 32);
 }
 
-/** Applies overrides and the scoring exclusions, then caps each node's out-degree by hop probability. */
-function adjacency(input: RoutingInput, cfg: RoutingConfig): Map<string, { edge: EligibleEdge; p: number }[]> {
-  const adj = new Map<string, { edge: EligibleEdge; p: number }[]>();
+// ---------------------------------------------------------------------------
+// Search (mirrors app.routes_find_core)
+// ---------------------------------------------------------------------------
+
+const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** `order by comfort desc nulls last, closeness desc nulls last, <key> asc` (the SQL's degree-cap proxy). */
+const descNullsLast = (a: number | null | undefined, b: number | null | undefined) => {
+  const x = a ?? null, y = b ?? null;
+  if (x === y) return 0;
+  if (x === null) return 1;
+  if (y === null) return -1;
+  return y - x;
+};
+const byProxy = (key: (e: EligibleEdge) => string) => (a: EligibleEdge, b: EligibleEdge) =>
+  descNullsLast(a.comfort, b.comfort) || descNullsLast(a.closeness, b.closeness) || cmpStr(key(a), key(b));
+
+interface Cand { cn: string[]; zs: number[] }
+
+/**
+ * Every candidate route with 0..max_intermediaries intermediaries, best first (route_p desc, then fewer
+ * intermediaries, then route id). Structure as in the SQL: F1 = own edges, B1 = eligible edges into T,
+ * F2 = F1 + one hop, B2 = eligible edges into B1 restricted to F2's frontier; each expansion is
+ * degree-capped by (comfort, closeness) before scoring. A direct route (0) is free (v0.2).
+ */
+export function findCandidates(input: RoutingInput, cfg: RoutingConfig): ScoredRoute[] {
+  const S = input.source, T = input.target;
+  if (!S || !T || S === T) return [];
+  const floor = cfg.comfort_floor, cap = cfg.degree_cap, maxk = cfg.max_intermediaries;
+  const passes = (c: number | null) => c === null || c >= floor;
   const overrides = input.comfortOverrides ?? {};
+  const facts = (u: string): NodeFacts => input.nodes[u] ?? { helpfulness: helpfulnessFeature({ asked: 0, completed: 0 }, cfg), lifetime_karma: 0 };
+  const z = (e: EligibleEdge, toTarget: boolean) => hopZ(e, toTarget ? null : facts(e.to), cfg);
+
+  // own: the requester's edges, what-if applied, then the floor.
+  const own: EligibleEdge[] = [];
+  // Others' (pre-filtered as eligible) edges, indexed both ways. The requester's own edges never appear
+  // past the first hop; edges into the requester or out of the target are never usable.
+  const out = new Map<string, EligibleEdge[]>();
+  const into = new Map<string, EligibleEdge[]>();
   for (const raw of input.edges) {
     if (raw.from === raw.to || raw.hidden) continue;
-    let edge = raw;
-    if (raw.from === input.source && Object.prototype.hasOwnProperty.call(overrides, raw.to)) {
-      const v = overrides[raw.to];
-      if (typeof v === 'number' && Number.isFinite(v)) edge = { ...raw, comfort: Math.max(0, Math.min(100, Math.round(v))) };
-    }
-    if (edge.comfort !== null && edge.comfort < cfg.comfort_floor) continue; // excluded, never rescued by karma
-    if (edge.to === input.source) continue; // the requester never appears as an intermediary
-    if (edge.from === input.target) continue; // nor does the target
-    const facts = edge.to === input.target ? null : (input.nodes[edge.to] ?? NEUTRAL);
-    const list = adj.get(edge.from) ?? [];
-    list.push({ edge, p: hopProbability(edge, facts, cfg) });
-    adj.set(edge.from, list);
-  }
-  for (const [k, list] of adj) {
-    list.sort((a, b) => b.p - a.p || a.edge.to.localeCompare(b.edge.to));
-    if (list.length > cfg.degree_cap) adj.set(k, list.slice(0, cfg.degree_cap));
-  }
-  return adj;
-}
-
-/** Every simple path with 0..max_intermediaries intermediaries, best first. A direct route (0) is a free request to someone you know (v0.2). */
-export function findCandidates(input: RoutingInput, cfg: RoutingConfig): ScoredRoute[] {
-  if (input.source === input.target) return [];
-  const adj = adjacency(input, cfg);
-  const out: ScoredRoute[] = [];
-  const maxEdges = cfg.max_intermediaries + 1;
-  const path = [input.source];
-  const probs: number[] = [];
-  const seen = new Set([input.source]);
-
-  const walk = (u: string) => {
-    for (const { edge, p } of adj.get(u) ?? []) {
-      const v = edge.to;
-      if (seen.has(v)) continue; // no revisits
-      if (v === input.target) {
-        const nodes = [...path, v];
-        const hopP = [...probs, p];
-        out.push({ id: routeId(nodes), nodes, intermediaries: nodes.slice(1, -1), hopP, score: routeProbability(hopP, cfg) });
-        continue;
+    if (raw.from === S) {
+      let e = raw;
+      if (Object.prototype.hasOwnProperty.call(overrides, raw.to)) {
+        const v = overrides[raw.to];
+        if (typeof v === 'number' && Number.isFinite(v)) e = { ...raw, comfort: Math.round(v) };
       }
-      if (path.length >= maxEdges) continue; // adding v would leave no edge for the target
-      seen.add(v); path.push(v); probs.push(p);
-      walk(v);
-      seen.delete(v); path.pop(); probs.pop();
+      if (passes(e.comfort)) own.push(e);
+      continue;
     }
-  };
-  walk(input.source);
-  return out.sort(compareRoutes);
+    if (!passes(raw.comfort) || raw.to === S || raw.from === T) continue;
+    (out.get(raw.from) ?? out.set(raw.from, []).get(raw.from)!).push(raw);
+    (into.get(raw.to) ?? into.set(raw.to, []).get(raw.to)!).push(raw);
+  }
+
+  const cands: Cand[] = [];
+  const direct = own.find((e) => e.to === T);
+  if (direct) cands.push({ cn: [], zs: [z(direct, true)] });
+
+  if (maxk >= 1) {
+    const f1 = own.filter((e) => e.to !== T).sort(byProxy((e) => e.to)).slice(0, cap)
+      .map((e) => ({ m1: e.to, z1: z(e, false) }));
+    const b1 = (into.get(T) ?? []).slice().sort(byProxy((e) => e.from)).slice(0, cap)
+      .map((e) => ({ ml: e.from, zl: z(e, true) }));
+    const b1By = new Map(b1.map((b) => [b.ml, b]));
+    for (const f of f1) { const b = b1By.get(f.m1); if (b) cands.push({ cn: [f.m1], zs: [f.z1, b.zl] }); }
+
+    if (maxk >= 2) {
+      const f2: { m1: string; z1: number; m2: string; z2: number }[] = [];
+      for (const f of f1) {
+        const next = (out.get(f.m1) ?? []).filter((e) => e.to !== T).sort(byProxy((e) => e.to)).slice(0, cap);
+        for (const e of next) f2.push({ m1: f.m1, z1: f.z1, m2: e.to, z2: z(e, false) });
+      }
+      for (const f of f2) { const b = b1By.get(f.m2); if (b) cands.push({ cn: [f.m1, f.m2], zs: [f.z1, f.z2, b.zl] }); }
+
+      if (maxk >= 3) {
+        const frontier = new Set(f2.map((f) => f.m2));
+        const b2 = new Map<string, { m3: string; zl: number; z3: number }[]>(); // keyed by m2
+        for (const b of b1) {
+          const prev = (into.get(b.ml) ?? []).filter((e) => e.from !== T && frontier.has(e.from))
+            .sort(byProxy((e) => e.from)).slice(0, cap);
+          for (const e of prev) (b2.get(e.from) ?? b2.set(e.from, []).get(e.from)!).push({ m3: b.ml, zl: b.zl, z3: z(e, false) });
+        }
+        for (const f of f2) {
+          for (const b of b2.get(f.m2) ?? []) {
+            if (b.m3 === f.m1) continue;
+            cands.push({ cn: [f.m1, f.m2, b.m3], zs: [f.z1, f.z2, b.z3, b.zl] });
+          }
+        }
+      }
+    }
+  }
+
+  return cands.map((c) => {
+    const nodes = [S, ...c.cn, T];
+    return { id: routeId(nodes), nodes, intermediaries: c.cn, hopP: c.zs.map(sigmoid), score: routeProbabilityFromZ(c.zs, cfg) };
+  }).sort(compareRoutes).slice(0, 5000);
 }
 
 export function compareRoutes(a: ScoredRoute, b: ScoredRoute): number {
-  return b.score - a.score || a.intermediaries.length - b.intermediaries.length || a.id.localeCompare(b.id);
+  return b.score - a.score || a.intermediaries.length - b.intermediaries.length || cmpStr(a.id, b.id);
 }
 
 /** Share of intermediaries two routes have in common, relative to the longer route. */
@@ -155,30 +234,37 @@ export function sharedShare(a: ScoredRoute, b: ScoredRoute): number {
   return common / Math.max(a.intermediaries.length, b.intermediaries.length, 1);
 }
 
-const firstHop = (r: ScoredRoute) => r.nodes[1];
-
-/** Maps-style alternates: each must differ in its first intermediary, or share at most half its nodes. */
+/**
+ * Maps-style alternates, as the SQL does it: one greedy pass in score order; a candidate is kept only if,
+ * against every route already kept, it differs in the first intermediary or shares at most
+ * `diversity_max_shared` of its intermediaries. A direct route has no first intermediary.
+ */
 export function selectDiverse(sorted: ScoredRoute[], limit: number, cfg: RoutingConfig): ScoredRoute[] {
   const picked: ScoredRoute[] = [];
-  const firsts = new Set<string>();
-  // Pass 1: the best route through each distinct first intermediary (the person you would actually ask).
-  // A direct route has no intermediary and counts as its own distinct first hop.
   for (const c of sorted) {
     if (picked.length >= limit) break;
-    if (firsts.has(firstHop(c))) continue;
-    firsts.add(firstHop(c));
-    picked.push(c);
+    const first = c.intermediaries[0];
+    if (picked.every((k) => k.intermediaries[0] !== first || sharedShare(k, c) <= cfg.diversity_max_shared)) picked.push(c);
   }
-  // Pass 2: fill with routes that share a first intermediary but at most half their nodes.
-  for (const c of sorted) {
-    if (picked.length >= limit) break;
-    if (picked.includes(c)) continue;
-    if (picked.every((a) => firstHop(a) !== firstHop(c) || sharedShare(a, c) <= cfg.diversity_max_shared)) picked.push(c);
-  }
-  return picked.sort(compareRoutes);
+  return picked;
 }
 
 export function findRoutes(input: RoutingInput, cfg: RoutingConfig, limit = 5): ScoredRoute[] {
   const n = Math.max(1, Math.min(10, Math.floor(limit)));
   return selectDiverse(findCandidates(input, cfg), n, cfg);
+}
+
+/** Mirrors `app.routing_weights_valid`: rejects unsafe configs, including an unbounded karma weight. */
+export function routingConfigValid(c: RoutingConfig): boolean {
+  const fin = (x: number) => Number.isFinite(x);
+  return [c.w_comfort, c.w_strength, c.w_trust, c.w_helpfulness, c.w_karma, c.karma_cap].every((x) => fin(x) && x >= 0)
+    && c.w_karma * c.karma_cap <= 0.2
+    && fin(c.bias)
+    && c.hop_penalty >= 0 && c.hop_penalty <= 0.9
+    && Number.isInteger(c.comfort_floor) && c.comfort_floor >= 0 && c.comfort_floor <= 100
+    && c.unknown_comfort >= 0 && c.unknown_comfort <= 1
+    && Number.isInteger(c.max_intermediaries) && c.max_intermediaries >= 0 && c.max_intermediaries <= 3
+    && Number.isInteger(c.degree_cap) && c.degree_cap >= 5 && c.degree_cap <= 1000
+    && c.helpfulness_prior_a > 0 && c.helpfulness_prior_b > 0
+    && c.band_medium > 0 && c.band_high > c.band_medium && c.band_high < 1;
 }

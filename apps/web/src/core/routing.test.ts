@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROUTING as CFG, type RoutingConfig } from './config';
+import { DEFAULT_ROUTING as CFG } from './config';
 import {
-  findCandidates, findRoutes, hopProbability, likelihoodBand, routeId, routeProbability, selectDiverse, sharedShare,
+  findCandidates, findRoutes, hopProbability, hopZ, likelihoodBand, routingConfigValid, routeId, routeProbability, selectDiverse, sharedShare,
+  strengthFeature, trustFeature, helpfulnessFeature, routeProbabilityFromZ,
   type EligibleEdge, type RoutingInput, type ScoredRoute,
 } from './routing';
 
@@ -17,13 +18,27 @@ describe('hopProbability', () => {
     expect(hopProbability(e('a', 'b', 30, 0.2, 0.9), null, CFG)).toBeGreaterThan(lo);
   });
 
-  it('bounds the karma term to ±karma_max_delta even with an extreme weight', () => {
-    const wild: RoutingConfig = { ...CFG, w_karma: 50, karma_cap: 100 };
+  it('bounds the karma term to ±0.05 under any valid config (w_karma × karma_cap ≤ 0.2)', () => {
     const edge = e('a', 'b', 40, 0.3, 0.2);
-    const none = hopProbability(edge, { helpfulness: 0.5, lifetime_karma: 0 }, wild);
-    const huge = hopProbability(edge, { helpfulness: 0.5, lifetime_karma: 1e9 }, wild);
-    expect(huge - none).toBeGreaterThan(0);
-    expect(huge - none).toBeLessThanOrEqual(wild.karma_max_delta + 1e-12);
+    for (const cfg of [CFG, { ...CFG, w_karma: 0.2, karma_cap: 1 }, { ...CFG, w_karma: 0.02, karma_cap: 10 }]) {
+      expect(routingConfigValid(cfg)).toBe(true);
+      const none = hopProbability(edge, { helpfulness: 0.5, lifetime_karma: 0 }, cfg);
+      const huge = hopProbability(edge, { helpfulness: 0.5, lifetime_karma: 1e9 }, cfg);
+      expect(huge - none).toBeGreaterThan(0);
+      expect(huge - none).toBeLessThanOrEqual(0.05 + 1e-12);
+    }
+  });
+
+  it('rejects configs that would let karma override comfort, strength or trust (app.routing_weights_valid)', () => {
+    expect(routingConfigValid({ ...CFG, w_karma: 50, karma_cap: 100 })).toBe(false);
+    expect(routingConfigValid({ ...CFG, band_high: 0.2, band_medium: 0.3 })).toBe(false);
+    expect(routingConfigValid({ ...CFG, max_intermediaries: 4 })).toBe(false);
+  });
+
+  it('gives the target hop the prior helpfulness and no karma term', () => {
+    const edge = e('a', 't', 60, 0.5, 0.5);
+    const prior = CFG.helpfulness_prior_a / (CFG.helpfulness_prior_a + CFG.helpfulness_prior_b);
+    expect(hopZ(edge, null, CFG)).toBeCloseTo(hopZ(edge, { helpfulness: prior, lifetime_karma: 0 }, CFG), 12);
   });
 
   it('treats unknown comfort as strength-only with a penalty (below a comfortable rating)', () => {
@@ -156,10 +171,13 @@ describe('diversity', () => {
 });
 
 describe('degree cap', () => {
-  it('keeps only the top edges per node', () => {
-    const edges = ['a', 'b', 'c'].flatMap((x, i) => [e('me', x, 40 + i * 20), e(x, 't')]);
+  it('keeps only the top edges per node, by comfort then closeness, on both frontiers (as the SQL)', () => {
+    const edges = ['a', 'b', 'c'].flatMap((x, i) => [e('me', x, 40 + i * 20), e(x, 't', 50 + i * 20)]);
     const r = findCandidates(input(edges), { ...CFG, degree_cap: 1 });
     expect(r.map((x) => x.intermediaries)).toEqual([['c']]);
+    // B1 is capped too: with equal comfort into t, the lowest id wins there, so no route meets in the middle.
+    const flat = ['a', 'b', 'c'].flatMap((x, i) => [e('me', x, 40 + i * 20), e(x, 't')]);
+    expect(findCandidates(input(flat), { ...CFG, degree_cap: 1 })).toEqual([]);
   });
 });
 
@@ -181,5 +199,19 @@ describe('property: random graphs', () => {
         for (let i = 0; i < r.nodes.length - 1; i++) expect(valid.has(`${r.nodes[i]}>${r.nodes[i + 1]}`)).toBe(true);
       }
     }
+  });
+});
+
+describe('features (app.hop_z sub-expressions)', () => {
+  it('strength, trust and helpfulness match the SQL formulas', () => {
+    expect(strengthFeature({ closeness: 5, reverse: true, sharedCommunities: 3 })).toBe(1);
+    expect(strengthFeature({ closeness: null, reverse: false, sharedCommunities: 1 })).toBe(0.25);
+    expect(trustFeature({ sharedOrg: true, pairCompleted: 1 })).toBe(0.75);
+    expect(helpfulnessFeature({ asked: 2, completed: 2 }, CFG)).toBeCloseTo(4 / 6);
+  });
+  it('routeProbabilityFromZ equals the product of sigmoids times the hop penalty', () => {
+    const zs = [0.4, -0.2, 1.1];
+    const ps = zs.map((z) => 1 / (1 + Math.exp(-z)));
+    expect(routeProbabilityFromZ(zs, CFG)).toBeCloseTo(routeProbability(ps, CFG), 12);
   });
 });
