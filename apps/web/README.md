@@ -61,7 +61,7 @@ src/
 ```
 
 Routes: `/`, `/login`, `/signup`, `/app`, `/app/p/:handle`, `/app/c`, `/app/c/:slug`, `/app/intros`,
-`/app/you`, `/app/onboarding`.
+`/app/intros/:id`, `/app/notifications`, `/app/privacy`, `/app/org/:slug`, `/app/you`, `/app/onboarding`.
 
 ### Product rules the code keeps
 - Comfort is private and directional. It is shown only as words, and only to the person who rated. No RPC returns anyone else's comfort.
@@ -72,7 +72,7 @@ Routes: `/`, `/login`, `/signup`, `/app`, `/app/p/:handle`, `/app/c`, `/app/c/:s
 - There is no feed, follower count or like.
 
 ## Verified vs assumed
-- **Verified locally:** typecheck, 78 unit tests and the production build. Playwright checks at 390×844, 820×1180 and 1440×900 ran with no console errors (screenshots in `docs/screenshots/`).
+- **Verified locally:** typecheck, 100 unit tests (local API v0.3, route text) and the production build. Playwright journey at 390×844, 820×1180 and 1440×900 with no console errors (M4 set in `docs/screenshots/m4/`).
 - **Not verified:** `supabaseApi.ts` has never run against a real database, because Pipeline V1 doesn't exist yet. Google OAuth and email OTP are simulated on the local backend. `vercel.json` (SPA rewrite, headers, report-only CSP) has not been deployed.
 
 ## Next steps to wire up Pipeline V1 (each needs owner approval)

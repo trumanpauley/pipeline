@@ -140,6 +140,20 @@ Also respect `max-height: 700px` (short phones, landscape): shrink the graph and
 | **Badges** | Only for counts the user must act on (unread intro requests). No "3 new" on every card. |
 | **Toasts and hints** | Never cover primary content or the tab bar. Place them above the tab bar and dismiss them after one view. |
 
+### V1 patterns (added in M4, `apps/web/src/styles/m4.css`)
+
+| Pattern | Rules |
+|---|---|
+| **Route strip** (phones < 700px) | Replaces the map on a person page. One horizontal line: You → each go-between → target, 40px avatars (36px at 5+ nodes), first names under each, the selected segments in 2px `--bolt`. One quiet line under it: "Recommended · Likely to work · Halden University". While routes load it shows a dashed probe from You to the target. It never scrolls sideways; long routes shrink the avatars instead. |
+| **Inline sheet** (phones) | The person panel sits under the strip as a non-modal sheet (rounded top, grab handle, close link back to search). The primary action ("Ask Priya for an intro · 50 karma") is a sticky bar above the tab bar. Modal `Sheet` is kept for focused tasks (composer on small screens, "I know them", delete account). |
+| **Route reason** | One sentence per run of hops through the same place: "You, Priya, Arjun and Mira are all in Halden University", then " · Daniel and Mira are both in Halden University" when the place changes. Never repeat "Both in X" chips per hop. Map pills follow the same rule: one pill per run. |
+| **Notification row** | Kind icon in a 32px neutral circle · title (body-strong, unread) or text-2 (read) · one plain line of what to do · relative time and an unread dot on the right. The whole row is the link. "Mark all as read" is the only bulk action. No counts other than the bell badge. |
+| **Moderation row** | Avatar · name · headline · "asked 1 day ago" · **Approve** (primary, small) and **Decline** (ghost). A single footnote under the queue says declines are silent. Never show who else declined or why. |
+| **Consent levels** | Always three, always in this order and wording: **Only me** · **My communities** · **Anyone on Pipeline** (short forms "Communities", "Anyone" inside dense rows). A segmented control, never a dropdown, with a plain explanation of the selected level next to it. Comfort is edited separately and never changes consent (contract P1). Bulk "Set everyone to" needs an explicit Apply. |
+| **Admin aggregates** | A plain `dl` of figures with hairlines (label in small text-2, value in title weight, tabular numerals). No stat tiles, gauges or charts for a handful of numbers. A notice states that admins see totals only. Tables use `scope` headers and right-aligned numbers. |
+| **Status timeline** | Vertical steps with a done / current / waiting marker. A stopped intro ends with one muted step ("Couldn't go ahead · 50 karma refunded in full · 6 days ago"), never a red error state and never who declined. |
+| **Private debt** | Only when greater than zero, a single lock-prefixed sentence in the karma block. Never in the header chip, never red. |
+
 ---
 
 ## 6. Navigation and screen layout
@@ -153,7 +167,7 @@ Also respect `max-height: 700px` (short phones, landscape): shrink the graph and
 **Mobile.**
 - A bottom tab bar with those 4 items, 44px+ targets, and safe-area aware.
 - The search field is pinned at the top of Search.
-- Routes open in a bottom sheet with the map behind it, dimmed but visible, like Maps.
+- Routes open in a sheet under a compact **route strip** (phones under 700px), like Maps' route preview. From 700px the map is shown beside or above the panel.
 
 **Desktop (≥ 1024px).** Use the width. Three regions:
 - **Left rail** (240px): communities, Slack-style. A list with unread dots, collapsible.
@@ -178,7 +192,13 @@ The map stays visible while you compare routes. The current demo puts the graph 
   - Use a deterministic left-to-right layout (You → … → target) for routes.
   - Use a force or radial layout only for an explore view.
   - On portrait mobile, the route runs top-to-bottom.
-- **Motion.** The route draws hop by hop (about 750ms per hop, current) **once**, when it is first shown. Respect reduced motion: show it fully drawn instantly.
+- **Motion: route discovery** (implemented in `NetworkMap.tsx` and `RouteStrip.tsx`):
+  1. *Calculating:* a dashed probe line from You towards the target and two slow sonar rings on You. Nothing else moves.
+  2. *Found:* the target node appears at once (it is what you searched for). Routes then draw **outward from You, 400ms per hop** (`HOP_MS`), all shown routes in parallel; each go-between node pops in as its line arrives. Pills fade in 300ms after their edge.
+  3. *Selected:* a small bolt-coloured head travels the selected route once. Switching routes redraws only the newly selected segments (180ms per hop on the strip).
+  4. It plays **once per target per session** (a module-level record survives re-renders, StrictMode and coming back to the page). Re-visits show the routes settled.
+  5. `prefers-reduced-motion: reduce`: no probe animation, no draw, no head; routes appear fully drawn.
+  6. A polite live region announces "Found 3 routes to Mira. Recommended: via Priya and Arjun." when routes arrive, so the motion is never the only signal.
 - **Accessibility.** Every node is focusable (role=button, Enter or Space), and every route has a text equivalent ("You → Priya → Richard, through Northgate and Meridian Financial"). The demo already does both; keep them.
 - **Scale.** Render at most about 60 nodes at once and cluster the rest ("+120 in Harvard Baseball"). Keep pure SVG up to that limit, and consider canvas or WebGL only if an explore view needs more.
 
