@@ -34,7 +34,6 @@ export function Shell({ path, children }: { path: string; children: ReactNode })
         </Link>
         <div className="grow"><div className="header-search"><SearchField /></div></div>
         <div className="right">
-          {local && <span className="only-lg"><LocalBackendNotice variant="pill" /></span>}
           <Link to="/app/you" className="balance-chip" label={`Your karma balance: ${fmt(me.karma_balance)}. Only you can see this.`}>
             <Icon name="zap" size={14} /><span aria-hidden="true">{fmt(me.karma_balance)}</span>
           </Link>

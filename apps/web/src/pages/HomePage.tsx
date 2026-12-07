@@ -2,17 +2,7 @@ import { Check } from 'lucide-react';
 import { useBackend } from '../lib/backend';
 import { Link } from '../lib/router';
 import { LocalBackendNotice, Logo } from '../components/ui';
-import { NetworkMap, type MapRoute } from '../components/NetworkMap';
-
-/** Illustration only: fictional names, no data. */
-const YOU = { id: 'you', display_name: 'You' };
-const TARGET = { id: 't', display_name: 'Mira C.' };
-const ART_ROUTES: MapRoute[] = [
-  { id: 'a', people: [{ id: 'p', display_name: 'Priya' }, { id: 'l', display_name: 'Lena' }], hops: [{ from: 'you', to: 'p', reasons: ['Both in Northgate'] }, { from: 'p', to: 'l', reasons: [] }, { from: 'l', to: 't', reasons: ['Both in Fintech Operators'] }] },
-  { id: 'b', people: [{ id: 'k', display_name: 'Aiko' }], hops: [{ from: 'you', to: 'k', reasons: [] }, { from: 'k', to: 't', reasons: [] }] },
-  { id: 'c', people: [{ id: 'z', display_name: 'Zara' }, { id: 's', display_name: 'Sofia' }], hops: [{ from: 'you', to: 'z', reasons: [] }, { from: 'z', to: 's', reasons: [] }, { from: 's', to: 't', reasons: [] }] },
-];
-const BG = [{ id: 'b1', display_name: 'A' }, { id: 'b2', display_name: 'B' }, { id: 'b3', display_name: 'C' }, { id: 'b4', display_name: 'D' }];
+import { RouteIllustration } from '../components/Illustration';
 
 /** Public home placeholder. The marketing site moves here at launch (COMMERCIAL_ARCHITECTURE §2). */
 export function HomePage() {
@@ -46,7 +36,7 @@ export function HomePage() {
           </ul>
         </div>
         <div className="pub-art" aria-hidden="true">
-          <NetworkMap you={YOU} target={TARGET} routes={ART_ROUTES} background={BG} label="Illustration of three routes to one person" />
+          <RouteIllustration />
         </div>
       </main>
       <footer className="pub-foot">Pipeline · for universities, companies and individuals</footer>

@@ -58,7 +58,7 @@ function ProfileStep({ email, onDone }: { email: string; onDone: () => void }) {
       <div className="field"><label htmlFor={ids.name}>Your name</label><input id={ids.name} className="input" autoComplete="name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field">
         <label htmlFor={ids.handle}>Handle</label>
-        <div className="input-prefix"><span aria-hidden="true">@</span><input id={ids.handle} className="input" required pattern="[a-z0-9-]{3,30}" value={h} onChange={(e) => { setHandleEdited(true); setHandle(e.target.value.toLowerCase()); }} aria-describedby={`${ids.handle}-hint`} /></div>
+        <div className="input-prefix"><span aria-hidden="true">@</span><input id={ids.handle} className="input" required pattern="[a-z0-9\-]{3,30}" value={h} onChange={(e) => { setHandleEdited(true); setHandle(e.target.value.toLowerCase()); }} aria-describedby={`${ids.handle}-hint`} /></div>
         <span className="field-hint" id={`${ids.handle}-hint`}>3–30 lowercase letters, numbers or dashes.</span>
       </div>
       <div className="field"><label htmlFor={ids.headline}>Headline <span className="faint">(optional)</span></label><input id={ids.headline} className="input" maxLength={140} placeholder="e.g. Economics student, Halden ’26" value={headline} onChange={(e) => setHeadline(e.target.value)} /></div>

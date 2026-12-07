@@ -32,27 +32,24 @@ export function ComfortDial({ name, value: initial, onChange, compact }: {
   const valueRef = useRef(initial ?? 0);
   const cb = useRef(onChange);
   cb.current = onChange;
-  const skip = useRef(true); // no onChange for the initial value or for external syncs
-
+  const rated = useRef(initial !== null);
   // Follow external resets (e.g. "Reset" in the what-if panel) without echoing them back.
   useEffect(() => {
     if (initial === null || Math.round(initial) === Math.round(valueRef.current)) return;
-    skip.current = true;
     valueRef.current = initial;
     setValue(initial);
     setTouched(true);
   }, [initial]);
 
-  useEffect(() => {
-    if (skip.current) { skip.current = false; return; }
-    if (touched) cb.current(Math.round(value));
-  }, [value, touched]);
-
+  /** Only user input reports changes (never mount, re-mount or prop syncs). */
   const set = useCallback((v: number) => {
     const c = Math.min(100, Math.max(0, v));
+    const changed = Math.round(c) !== Math.round(valueRef.current) || !rated.current;
+    rated.current = true;
     valueRef.current = c;
     setValue(c);
     setTouched(true);
+    if (changed) cb.current(Math.round(c));
   }, []);
 
   const toSvg = (e: ReactPointerEvent) => {

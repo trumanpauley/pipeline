@@ -131,7 +131,7 @@ function RelationshipRow({ r, onEdit }: { r: Relationship; onEdit: () => void })
           onChange={async (e) => { if (await setConsent(r.person.id, e.target.value as Visibility)) toast(`Updated routing for ${first}.`); }}>
           {(['private', 'community', 'network'] as Visibility[]).map((v) => <option key={v} value={v}>{CONSENT_LABEL[v]}</option>)}
         </select>
-        <button type="button" className="btn btn-ghost btn-dense" onClick={onEdit}>Comfort</button>
+        <button type="button" className="btn btn-ghost btn-dense" onClick={onEdit}>Edit comfort</button>
         <button type="button" className="btn btn-ghost btn-dense" disabled={hBusy} aria-pressed={r.hidden_from_routing}
           onClick={async () => { if (await hide(r.person.id, !r.hidden_from_routing)) toast(r.hidden_from_routing ? `${first} is back in your routes.` : `${first} won’t appear in any route.`); }}>
           <Icon name={r.hidden_from_routing ? 'eye' : 'eyeoff'} size={16} />{r.hidden_from_routing ? 'Show' : 'Hide'}

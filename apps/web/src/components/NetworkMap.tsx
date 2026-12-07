@@ -15,7 +15,7 @@ export interface MapPerson { id: string; display_name: string }
 export interface MapRoute { id: string; people: MapPerson[]; hops: RouteHop[] }
 
 type Role = 'you' | 'target' | 'via' | 'bg';
-interface N { id: string; name: string; x: number; y: number; r: number; role: Role; delay: number }
+interface N { id: string; name: string; full?: string; x: number; y: number; r: number; role: Role; delay: number }
 interface E { key: string; d: string; routes: string[]; kind: 'route' | 'bg'; delay: number; mid: { x: number; y: number }; pill: string | null }
 
 const HOP_MS = 520;
@@ -30,7 +30,7 @@ const hash01 = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length
 export const communityFromReason = (r: string | undefined) => (r ? (/(?:both in) (.+)$/i.exec(r)?.[1] ?? null) : null);
 
 function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, routes: MapRoute[], bg: MapPerson[]) {
-  const portrait = h > w * 1.08;
+  const portrait = w < 560 ? h > w * 0.9 : h > w * 1.35;
   const padA = portrait ? 56 : Math.min(110, w * 0.1);
   const padB = portrait ? Math.min(70, w * 0.16) : Math.min(90, h * 0.16);
   const at = (u: number, v: number) => portrait
@@ -48,7 +48,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
     list.forEach((p, i) => {
       const ang = (i / list.length) * Math.PI * 2 - Math.PI / 2 + hash01(p.id) * 0.3;
       const k = i % 2 ? 0.95 : 0.68;
-      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), x: w / 2 + Math.cos(ang) * rx * k, y: h / 2 + Math.sin(ang) * ry * k, r: small ? 15 : 17, role: 'via', delay: 120 + i * 50 });
+      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), full: p.display_name, x: w / 2 + Math.cos(ang) * rx * k, y: h / 2 + Math.sin(ang) * ry * k, r: small ? 15 : 17, role: 'via', delay: 120 + i * 50 });
       const c = curve(w / 2, h / 2, nodes.get(p.id)!.x, nodes.get(p.id)!.y, 0.06 * (i % 2 ? 1 : -1));
       edges.push({ key: `${you.id}|${p.id}`, d: c.d, routes: [], kind: 'bg', delay: 80 + i * 50, mid: c.mid, pill: null });
     });
@@ -56,7 +56,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
   }
 
   nodes.set(you.id, { id: you.id, name: 'You', ...at(0, 0), r: 18, role: 'you', delay: 0 });
-  const shown = routes.slice(0, 4);
+  const shown = routes.slice(0, small ? 3 : 4);
   shown.forEach((r, ri) => {
     const k = r.people.length;
     r.people.forEach((p, i) => {
@@ -64,11 +64,11 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
       const lane = LANES[ri] ?? 0;
       const u = (i + 1) / (k + 1);
       const wobble = k > 1 && ri === 0 ? (i % 2 ? 0.16 : -0.16) : 0;
-      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), ...at(u, lane + wobble), r: 16, role: 'via', delay: 200 + (i + 1) * HOP_MS });
+      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), full: p.display_name, ...at(u, lane + wobble), r: 16, role: 'via', delay: 200 + (i + 1) * HOP_MS });
     });
   });
   const longest = Math.max(1, ...shown.map((r) => r.people.length));
-  nodes.set(target.id, { id: target.id, name: firstName(target.display_name), ...at(1, 0), r: 20, role: 'target', delay: 200 + (longest + 1) * HOP_MS });
+  nodes.set(target.id, { id: target.id, name: firstName(target.display_name), full: target.display_name, ...at(1, 0), r: 20, role: 'target', delay: 200 + (longest + 1) * HOP_MS });
 
   const byKey = new Map<string, E>();
   shown.forEach((r, ri) => {
@@ -87,7 +87,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
   });
 
   // Your other people, faint, clustered near you. Never more than a handful; the route is the point.
-  const others = bg.filter((p) => !nodes.has(p.id)).slice(0, small ? 4 : 8);
+  const others = bg.filter((p) => !nodes.has(p.id)).slice(0, small ? 0 : 8);
   const you0 = nodes.get(you.id)!;
   others.forEach((p, i) => {
     let spot = at(0.12, 0.9);
@@ -106,7 +106,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
 
 const dly = (ms: number): CSSProperties => ({ ['--d' as string]: `${ms}ms` });
 
-export function NetworkMap({ you, target = null, routes = [], selectedRouteId = null, hoverRouteId = null, background, onSelectRoute, onSelectPerson, label }: {
+export function NetworkMap({ you, target = null, routes = [], selectedRouteId = null, hoverRouteId = null, background, onSelectRoute, onSelectPerson, label, decorative = false }: {
   you: MapPerson;
   target?: MapPerson | null;
   routes?: MapRoute[];
@@ -116,6 +116,8 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
   onSelectRoute?: (id: string) => void;
   onSelectPerson?: (id: string) => void;
   label: string;
+  /** Illustration only: hidden from assistive tech and not focusable. */
+  decorative?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -153,8 +155,8 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
     <div ref={wrap} className="map">
       <div className="map-grid" aria-hidden="true" />
       {g && (
-        <svg key={target?.id ?? 'ego'} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className={`map-svg ${settled ? 'is-settled' : ''}`} role="group" aria-label={label}>
-          <g>{g.edges.filter((e) => e.kind === 'bg').map((e) => <path key={e.key} d={e.d} pathLength={1} className="m-edge m-bg" style={dly(e.delay)} />)}</g>
+        <svg key={target?.id ?? 'ego'} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className={`map-svg ${settled ? 'is-settled' : ''}`} role={decorative ? undefined : 'group'} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined}>
+          <g>{g.edges.filter((e) => e.kind === 'bg').map((e) => <path key={e.key} d={e.d} pathLength={1} className="m-edge m-bgedge" style={dly(e.delay)} />)}</g>
           <g>{g.edges.filter((e) => e.kind === 'route' && !(selected && e.routes.includes(selected))).map((e) => (
             <path key={e.key} d={e.d} pathLength={1} className={`m-edge m-alt ${hoverRouteId && e.routes.includes(hoverRouteId) ? 'is-hover' : ''}`} style={dly(e.delay)}
               onClick={() => onSelectRoute?.(e.routes[0])} />
@@ -169,17 +171,18 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
             const dim = target && n.role === 'via' && !inSelected(n.id);
             const showLabel = n.role !== 'bg';
             const name = n.role === 'you' ? 'You' : n.name;
-            const lx = g.portrait ? (n.x > size.w * 0.6 ? -(n.r + 9) : n.r + 9) : 0;
+            const side = !target ? (n.x >= size.w / 2 ? 1 : -1) : n.x > size.w * 0.6 ? -1 : 1;
+            const lx = g.portrait || !target ? side * (n.r + 9) : 0;
             return (
               <g key={n.id} className={`m-node m-${n.role} ${dim ? 'is-dim' : ''}`} transform={`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`}
-                role="button" tabIndex={n.role === 'bg' ? -1 : 0} aria-label={n.role === 'you' ? 'You' : `${n.name}${n.role === 'target' ? ', the person you want to meet' : ''}`}
+                role={decorative ? undefined : 'button'} tabIndex={decorative || n.role === 'bg' ? -1 : 0} aria-label={n.role === 'you' ? 'You' : `${n.full ?? n.name}${n.role === 'target' ? ', the person you want to meet' : ''}`}
                 onClick={() => activate(n)} onKeyDown={onKey(n)}>
                 <g className="m-pop" style={dly(n.delay)}>
                   <circle r={Math.max(22, n.r + 6)} className="m-hit" />
                   {n.role === 'target' && <circle r={n.r + 7} className="m-halo" />}
                   <circle r={n.r} className="m-dot" />
-                  {n.r >= 14 && <text className="m-init" dy="0.35em" textAnchor="middle" fontSize={Math.round(n.r * 0.72)}>{n.role === 'you' ? 'You' : initials(n.name)}</text>}
-                  {showLabel && n.role !== 'you' && (g.portrait
+                  {n.r >= 14 && <text className="m-init" dy="0.35em" textAnchor="middle" fontSize={Math.round(n.r * 0.72)}>{n.role === 'you' ? 'You' : initials(n.full ?? n.name)}</text>}
+                  {showLabel && n.role !== 'you' && (g.portrait || !target
                     ? <text className="m-label" x={lx} dy="0.35em" textAnchor={lx < 0 ? 'end' : 'start'}>{name}</text>
                     : <text className="m-label" y={n.r + 17} textAnchor="middle">{name}</text>)}
                 </g>

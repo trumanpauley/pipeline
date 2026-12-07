@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useBackend } from '../lib/backend';
 import { Link, navigate } from '../lib/router';
 import { ErrorLine, Icon, LocalBackendNotice, Logo } from '../components/ui';
+import { RouteIllustration } from '../components/Illustration';
 
 function GoogleG() {
   return (
@@ -39,7 +40,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <div className="auth">
       <aside className="auth-side" aria-hidden="true">
-        <Logo />
+        <RouteIllustration />
+        <span className="auth-logo-side"><Logo /></span>
         <p className="auth-quote">“The best introductions come from people who know you. Pipeline shows you who they are.”</p>
       </aside>
       <main className="auth-main">
