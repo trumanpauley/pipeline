@@ -504,6 +504,9 @@ begin
     perform app.fail('invalid_input', 'p_reason');
   end if;
   if p_actor = r.target_id then perform app.fail('forbidden'); end if;
+  if exists (select 1 from app.intro_disputes d where d.intro_id = r.id) then   -- one dispute per intro
+    perform app.fail('duplicate_request');
+  end if;
   if p_actor = r.requester_id then
     if r.status <> 'completed' then perform app.fail('invalid_state'); end if;
   else                                                    -- an intermediary
@@ -514,9 +517,6 @@ begin
   end if;
   if r.resolved_at < now() - make_interval(days => v_days) then
     perform app.fail('invalid_state', 'dispute window closed');
-  end if;
-  if exists (select 1 from app.intro_disputes d where d.intro_id = r.id) then
-    perform app.fail('duplicate_request');
   end if;
 
   insert into app.intro_disputes (intro_id, opened_by, reason, previous_status)

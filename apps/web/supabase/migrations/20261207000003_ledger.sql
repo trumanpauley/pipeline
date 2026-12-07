@@ -237,14 +237,17 @@ create or replace function app.org_fund(p_org uuid, p_amount int, p_key text,
 returns uuid language plpgsql set search_path = '' as $$
 declare
   v_txn uuid;
+  v_created boolean;
 begin
   if p_amount <= 0 then raise exception 'org_fund: amount must be positive'; end if;
-  select t.txn_id into v_txn from app.post_txn('org_fund', p_key, jsonb_build_array(
+  select t.txn_id, t.created into v_txn, v_created from app.post_txn('org_fund', p_key, jsonb_build_array(
     jsonb_build_object('account', app.system_account(), 'amount', -p_amount),
     jsonb_build_object('account', app.ensure_account('organization', p_org), 'amount', p_amount)),
     null, null, p_actor, p_reason) t;
-  perform app.audit(p_actor, 'org_fund', 'organization', p_org::text,
-                    jsonb_build_object('amount', p_amount, 'txn', v_txn));
+  if v_created then
+    perform app.audit(p_actor, 'org_fund', 'organization', p_org::text,
+                      jsonb_build_object('amount', p_amount, 'txn', v_txn));
+  end if;
   return v_txn;
 end $$;
 
