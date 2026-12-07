@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import {
   ArrowRight, ArrowUp, Bell, Briefcase, Check, ChevronLeft, Compass, Eye, EyeOff, Handshake, Info, LayoutGrid,
   Lightbulb, MapPin, MessageCircleQuestion, Network, Play, Plus, RotateCcw, Route, Search, Send, Sparkles, Trophy,
@@ -41,18 +41,67 @@ export function Dots({ n, max = 5 }: { n: number; max?: number }) {
   );
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Open sheets, innermost last: only the top one answers Esc and traps Tab. */
+const openSheets: object[] = [];
+
+/**
+ * A bottom sheet (side-centred from 700px). A modal dialog: focus moves in on open, Tab stays inside, Esc closes it,
+ * and focus returns to whatever opened it. It is labelled by its first heading.
+ */
 export function Sheet({ children, onClose, wide }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const titleId = useId();
+
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const me = {};
+    openSheets.push(me);
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const el = box.current!;
+    // Initial focus: keep an autofocused field, otherwise the dialog itself so its title is announced first.
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+
+    const key = (e: KeyboardEvent) => {
+      if (openSheets[openSheets.length - 1] !== me) return;
+      if (e.key === 'Escape') { e.preventDefault(); close.current(); return; }
+      if (e.key !== 'Tab') return;
+      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.getClientRects().length > 0);
+      if (!items.length) { e.preventDefault(); el.focus(); return; }
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      const active = document.activeElement;
+      if (!el.contains(active)) { e.preventDefault(); (e.shiftKey ? lastItem : firstItem).focus(); }
+      else if (e.shiftKey && (active === firstItem || active === el)) { e.preventDefault(); lastItem.focus(); }
+      else if (!e.shiftKey && active === lastItem) { e.preventDefault(); firstItem.focus(); }
+    };
     window.addEventListener('keydown', key);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     document.body.classList.add('has-sheet');
-    return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; document.body.classList.remove('has-sheet'); };
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', key);
+      openSheets.splice(openSheets.indexOf(me), 1);
+      document.body.style.overflow = prev;
+      if (!openSheets.length) document.body.classList.remove('has-sheet');
+      // Return focus to the trigger if it is still on screen (it may have closed along with the sheet).
+      if (trigger && trigger.isConnected && trigger.getClientRects().length > 0) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Label the dialog with its first heading. Content can change (e.g. "Request sent"), so check after each render.
+  useEffect(() => {
+    const el = box.current;
+    const h = el?.querySelector<HTMLElement>('h1, h2, h3');
+    if (!el || !h) { el?.removeAttribute('aria-labelledby'); return; }
+    if (!h.id) h.id = titleId;
+    if (el.getAttribute('aria-labelledby') !== h.id) el.setAttribute('aria-labelledby', h.id);
+  });
+
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <button className="icon-btn sheet-close" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         {children}
       </div>

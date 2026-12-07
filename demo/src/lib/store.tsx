@@ -1,11 +1,9 @@
 import { ENTERPRISE } from './mode';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ComfortEntry, Ratings } from '../data/comfort';
-import { ECONOMY, heldByInstitution, reservedOf, type IntroMoment, type IntroRequest, type LedgerEntry, type RequestKind } from '../data/economy';
-import {
-  balanceOf, fundingOf, institutionPaidOut, lifetimeOf, pipelineTotals, SEEDS, type Funding, type Membership, type Transfer,
-  SPONSOR_ID,
-} from '../data/ledger';
+import { ECONOMY, heldByInstitution, type IntroMoment, type IntroRequest, type LedgerEntry, type RequestKind } from '../data/economy';
+import { fundingOf, institutionPaidOut, type Funding, type Membership, type Transfer, SPONSOR_ID } from '../data/ledger';
+import { addTransfer, derive, FRESH, reserveRequest, resolveRequest, type Live } from './karmaCore';
 import { KARMA_VALUES, rankOf, type HelpRequest } from '../data/karma';
 import { JOHN_ID, PEOPLE_BY_ID } from '../data/people';
 import { NOTICES, POSTS } from '../data/pipelines';
@@ -101,21 +99,6 @@ const Ctx = createContext<Store | null>(null);
 
 const MINE = ENTERPRISE ? ['ngtech', 'leadership', 'gtm', 'hbs', 'salesforce', 'fintech', 'partners', 'revleaders'] : ['baseball', 'dunster', 'college', 'chess', 'es139', 'intern'];
 
-interface Live { txns: Transfer[]; requests: IntroRequest[]; membership: Membership; seq: number }
-const FRESH: Live = { txns: [], requests: [], membership: ECONOMY.defaultMembership, seq: 0 };
-
-/** Everything karma-related, derived from the ledger in one place. */
-function derive(c: Live) {
-  const all = [...c.txns, ...SEEDS[c.membership]];
-  const balance = balanceOf(all, JOHN_ID);
-  const held = reservedOf(c.requests);
-  return {
-    all, balance, held, available: Math.max(0, balance - held),
-    lifetime: lifetimeOf(all, JOHN_ID), totals: pipelineTotals(all),
-    reserveLeft: (id: string) => (ECONOMY.institutions[id]?.allocation ?? 0) - institutionPaidOut(all, id) - heldByInstitution(c.requests, id),
-  };
-}
-
 const first = (id: string) => PEOPLE_BY_ID[id].name.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ')[0];
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -164,7 +147,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const earn = useCallback((request: HelpRequest): EarnResult | null => {
     const cur = live.current;
     const id = `tx-${request.id}`;
-    if (cur.txns.some((t) => t.id === id)) return null; // one confirmed contribution earns karma once
     const before = derive(cur);
     const asker = first(request.asker);
     const tx: Transfer = {
@@ -173,7 +155,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       note: request.kind === 'answer' ? `Answered ${asker}’s question` : request.kind === 'intro'
         ? `Introduced ${asker} to ${first(request.connect!)}` : `Referred ${asker} to ${request.org}`,
     };
-    const next = { ...cur, txns: [tx, ...cur.txns] };
+    const next = addTransfer(cur, tx);
+    if (!next) return null; // one confirmed contribution earns karma once
     const after = derive(next);
     commit(next);
     const pBefore = before.totals[request.pipeline] ?? 0;
@@ -195,15 +178,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * Ask for an introduction or open a new conversation. The price is RESERVED from the right source: John's own
    * balance when independent, or his university's reserve when covered. Nothing is paid to anyone yet.
    */
-  const requestKarma = useCallback<Store['requestKarma']>(({ kind, target, via, message, price, pipeline }) => {
-    const cur = live.current;
-    if (cur.requests.some((r) => r.kind === kind && r.target === target && (r.status === 'pending' || r.status === 'completed'))) return null;
-    const funding = fundingOf(JOHN_ID, cur.membership);
-    const d = derive(cur);
-    if (funding.kind === 'personal' ? d.available < price : funding.kind === 'institution' ? d.reserveLeft(funding.id) < price : true) return null;
-    const covered = funding.kind === 'institution';
-    const req: IntroRequest = { id: `ir-${cur.seq + 1}-${target}`, kind, target, via, pipeline, price, funding, covered, message, status: 'pending' };
-    commit({ ...cur, seq: cur.seq + 1, requests: [req, ...cur.requests] });
+  const requestKarma = useCallback<Store['requestKarma']>((args) => {
+    const r = reserveRequest(live.current, args);
+    if (!r) return null; // a duplicate live request, or not enough karma
+    const { req } = r;
+    const { kind, target, via, price } = args;
+    const covered = req.covered;
+    commit(r.next);
     const who = PEOPLE_BY_ID[target].name;
     const what = kind === 'intro' ? `introduction to ${who}` : `conversation with ${who}`;
     setLedger((l) => [{
@@ -221,21 +202,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Finish a pending request exactly once: pay the helpers from its funding source, or release the reserve in full. */
   const resolveIntro = useCallback<Store['resolveIntro']>((id, outcome) => {
     const cur = live.current;
-    const req = cur.requests.find((r) => r.id === id);
-    if (!req || req.status !== 'pending') return null; // already resolved: never pay or refund twice
-    // Policy: an unanswered new conversation is refunded unless the demo config says it is paid out.
-    const effective = req.kind === 'message' && outcome === 'expired' && !ECONOMY.messaging.refundIfUnanswered ? 'completed' : outcome;
+    const res = resolveRequest(cur, id, outcome);
+    if (!res) return null; // already resolved: never pay or refund twice
+    const { req, effective, each, next } = res;
     const before = derive(cur);
-    const requests = cur.requests.map((r) => (r.id === id ? { ...r, status: effective } : r));
-    const each = Math.round(req.price / req.via.length);
-    const txns = effective === 'completed'
-      ? [...req.via.map((v): Transfer => ({
-        id: `tx-${req.id}-${v}`, ref: req.id, type: req.kind === 'intro' ? 'intro' : 'conversation', helper: v, receivers: [JOHN_ID],
-        pipeline: req.pipeline, value: each, funding: req.funding, fresh: true,
-        note: req.kind === 'intro' ? `Introduction to ${PEOPLE_BY_ID[req.target].name}` : 'Replied to a new conversation',
-      })).filter((t) => !cur.txns.some((x) => x.id === t.id)), ...cur.txns]
-      : cur.txns;
-    const next = { ...cur, requests, txns };
     commit(next);
     const after = derive(next);
     const who = PEOPLE_BY_ID[req.target].name;

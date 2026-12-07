@@ -106,6 +106,8 @@ export function ComfortDial({ name, initial, onChange }: {
         )}
         <circle className="cdial-node-hit" cx={node.x} cy={node.y} r={GRAB_RADIUS} />
         <circle className="cdial-node" cx={node.x} cy={node.y} r={11} />
+        {/* Keyboard focus rings the node; it must never recolour the track, which would read as a full rating. */}
+        <circle className="cdial-focus" cx={node.x} cy={node.y} r={18} />
       </svg>
       <div className="cdial-readout" aria-hidden="true">
         {shown

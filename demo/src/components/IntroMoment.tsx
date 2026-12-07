@@ -25,8 +25,10 @@ export function IntroMoment({ moment, onClose, onKarma }: { moment: Moment; onCl
   const plus = useCountUp(0, amount, 700, 950);
   const { institution } = useStore();
   // Enterprise: the company's allocation moves; each helper's lifetime Karma earned is theirs alone.
+  // The price left the allocation when the request was reserved. Completing only turns that hold into a payment,
+  // so the allocation does not drop again; a decline releases the hold and the allocation rises by the price.
   const allocAfter = institution.available;
-  const allocBefore = refund ? allocAfter - r.price : allocAfter + r.price;
+  const allocBefore = done ? allocAfter : allocAfter - r.price;
   const mine = useCountUp(ENTERPRISE ? allocBefore : m.availableBefore, ENTERPRISE ? allocAfter : m.availableAfter, 900, 1500);
 
   useEffect(() => {

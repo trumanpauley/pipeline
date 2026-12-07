@@ -14,6 +14,26 @@ export function Price({ price, inline = false }: { price: number; inline?: boole
     : <span className={`price ${inline ? 'inline' : ''}`}><Icon name="zap" size={13} /> {price} karma</span>;
 }
 
+/**
+ * A button label with its price that never wraps: "Request introduction · ⚡ 25 karma" on one line. When the
+ * institution covers it, the price is struck through and "Covered by Harvard" sits underneath as a sub-label.
+ */
+export function CtaLabel({ label, price }: { label: string; price: number }) {
+  const { membership } = useStore();
+  if (!ENTERPRISE && membership === 'institution') {
+    return (
+      <span className="cta-in">
+        <span className="cta-main">
+          {label} <span className="cta-dot" aria-hidden="true">·</span>{' '}
+          <span className="price inline is-covered"><s><Icon name="zap" size={13} /> {price} karma</s></span>
+        </span>
+        <span className="cta-sub">Covered by {ECONOMY.sponsor}</span>
+      </span>
+    );
+  }
+  return <span className="cta-main">{label} <span className="cta-dot" aria-hidden="true">·</span> <Price price={price} inline /></span>;
+}
+
 /** The line under a button: the refund promise, or the institution's coverage. */
 export function Reassure({ price, kind = 'intro' }: { price: number; kind?: RequestKind }) {
   const { membership, availableKarma } = useStore();
