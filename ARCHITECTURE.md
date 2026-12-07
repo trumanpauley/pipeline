@@ -258,6 +258,14 @@ Principles for the production product:
 
 ## 10. Target architecture (recommendation, pending approval)
 
+> **Status (milestone 3, 2026-12-07):** the target is partly built **locally**. `apps/web/`
+> is the first app in the `apps/*` layout (no existing folder moved). Its database lives in
+> `apps/web/supabase/` (schemas `app` + `api`, ledger, intros, routing; 347 SQL assertions)
+> and implements `docs/V1_API_CONTRACT.md`. The web app talks to it only through
+> `apps/web/src/api/PipelineApi.ts`; today it runs on an in-memory local backend because the
+> Pipeline V1 Supabase project does not exist. CI runs both. The `packages/*` extraction has
+> not started: shared pieces were copied from `demo/` rather than shared.
+
 - **Keep:** Supabase (Postgres, Auth, RLS, RPC), Vercel, React + TypeScript + Vite. The team already uses this stack and it can carry Pipeline to roughly 100k users with the routing caveats above. A rewrite to another stack is not justified.
 - **Monorepo:** turn the repository into npm workspaces:
   - `apps/landing`, `apps/demo`, `apps/experiment`, `apps/events`, and a new `apps/web` (the production product);

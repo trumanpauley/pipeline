@@ -16,6 +16,7 @@ Supporting docs in `docs/`:
 - `SECURITY_HEADERS.md`: headers, report-only CSP, and how to test previews.
 - `COMMERCIAL_ARCHITECTURE.md`: the proposed commercial app, schema, routing and karma design (needs approval before building).
 - `REPO_RESTRUCTURE.md`: the proposed workspace layout, migration plan and recovery tags.
+- `V1_API_CONTRACT.md`: the binding interface between the V1 database and web app (owner decisions D1–D10). Change both sides and this file together.
 
 ## Product principles (do not violate)
 - Search-first. **Never** add a LinkedIn-style social feed, follower counts, likes or popularity metrics.
@@ -35,6 +36,8 @@ Supporting docs in `docs/`:
 | `landing/` | pipeline-networking.com: waitlist, challenge leaderboard, group requests | Static HTML/JS, no build |
 | `demo/` | demo.pipeline-networking.com: **synthetic** product demo (University and Enterprise) | Vite 5 + React 18 + TS |
 | `experiment/` | experiments.pipeline-networking.com: **real participant data** | Vite 5 + React 18 + TS + Supabase + Vercel functions |
+| `apps/web/` | **Pipeline V1** commercial app, **local only** (not deployed). Implements `docs/V1_API_CONTRACT.md`; in-memory local backend until the V1 project exists | Vite 5 + React 18 + TS |
+| `apps/web/supabase/` | Pipeline V1 database migrations, synthetic seed and local-Postgres tests. **Never apply to Pipeline Experiment.** | SQL + bash |
 | `events/` | Pipeline Events RSVP. **No database exists**; not in production use. | Vite 7 + React 19 + TS + Supabase |
 | root `index.html`, `app.js`, `supabase/` | Legacy Beta 1.1 **local** prototype, no real data. Keep for reusable parts; don't repair. | Vanilla JS |
 | `.claude/skills/` | Project skills (see below) | — |
@@ -57,6 +60,11 @@ npm run demo                              # offline demo backend (VITE_DEMO_LOCA
 npm run test:fresh-install                # setup.sql loads cleanly; RLS/grant invariants
 sh scripts/build-setup-sql.sh             # regenerate supabase/setup.sql from migrations
 sh scripts/build-setup-sql.sh --check     # CI: fail if setup.sql is stale
+
+# Pipeline V1 (local only)
+cd apps/web && npm ci && npm run typecheck && npm test && npm run build   # dev on :5190
+bash apps/web/supabase/tests/run.sh       # local Postgres; SKIP_PERF=1 to skip the perf run
+cd experiment && npm run test:hardening   # migration 026/027 checks
 
 # events
 cd events && npm ci && npm test && npm run typecheck

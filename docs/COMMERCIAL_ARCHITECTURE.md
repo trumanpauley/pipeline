@@ -4,6 +4,15 @@
 Supabase project, Vercel project, domain or migration exists yet. Each step in §11
 needs explicit approval.
 
+> **Update (milestone 3, 2026-12-07):** the owner answered the §12 questions (framework A /
+> Vite; one-sided private classification with consent before routing; target-confirmed
+> completion with disputes; Google + email auth; one currency funded by org accounts;
+> intermediaries see enough but nothing private). They are encoded, with tradeoffs, as
+> D1–D10 in **`docs/V1_API_CONTRACT.md`**, which now supersedes this file wherever the
+> two differ. The schema and RPCs are implemented **locally** in `apps/web/supabase/`
+> (see its README) and the web foundation in `apps/web/`. Still nothing has been created
+> in the cloud.
+
 ## 0. Decisions already made by the owner (2026-12-07)
 
 - Keep the stack: React + TypeScript, Supabase, Vercel.
@@ -471,6 +480,8 @@ to be tuned by user testing**:
 7. **Approval needed:** create **Pipeline V1** (production), then later move `pipeline-networking.com` (§2).
 
 ## 12. Open questions for the owner
+
+*Answered 2026-12-07; see `docs/V1_API_CONTRACT.md` §0. Kept for history.*
 
 1. Framework: A (Vite + prerender, recommended) or B (Next.js)?
 2. Edge eligibility: must relationships be **mutual** (both people acknowledge) to be routable, or is one-sided plus a shared community enough?
