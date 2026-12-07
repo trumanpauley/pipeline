@@ -1,4 +1,5 @@
 import type { RoutingConfig } from './config';
+import { sha256Hex } from './sha256';
 
 /**
  * Route scoring and search (contract §4, COMMERCIAL_ARCHITECTURE §6.2). Pure functions with no I/O,
@@ -82,17 +83,9 @@ export function likelihoodBand(p: number, cfg: RoutingConfig): 'high' | 'medium'
   return p >= cfg.band_high ? 'high' : p >= cfg.band_medium ? 'medium' : 'low';
 }
 
-/** Stable route id: FNV-1a over the node list. The same people in the same order give the same id. */
+/** Stable route id (contract §6): the first 32 hex characters of sha256 of the comma-joined node list. */
 export function routeId(nodes: string[]): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x01000193;
-  const s = nodes.join('>');
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 16777619);
-    h2 = Math.imul(h2 ^ c, 2246822519);
-  }
-  return `r_${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+  return sha256Hex(nodes.join(',')).slice(0, 32);
 }
 
 /** Applies overrides and the scoring exclusions, then caps each node's out-degree by hop probability. */
@@ -121,7 +114,7 @@ function adjacency(input: RoutingInput, cfg: RoutingConfig): Map<string, { edge:
   return adj;
 }
 
-/** Every simple path with 1..max_intermediaries intermediaries, best first. */
+/** Every simple path with 0..max_intermediaries intermediaries, best first. A direct route (0) is a free request to someone you know (v0.2). */
 export function findCandidates(input: RoutingInput, cfg: RoutingConfig): ScoredRoute[] {
   if (input.source === input.target) return [];
   const adj = adjacency(input, cfg);
@@ -136,7 +129,6 @@ export function findCandidates(input: RoutingInput, cfg: RoutingConfig): ScoredR
       const v = edge.to;
       if (seen.has(v)) continue; // no revisits
       if (v === input.target) {
-        if (path.length < 2) continue; // a direct edge is not an introduction
         const nodes = [...path, v];
         const hopP = [...probs, p];
         out.push({ id: routeId(nodes), nodes, intermediaries: nodes.slice(1, -1), hopP, score: routeProbability(hopP, cfg) });
@@ -163,22 +155,25 @@ export function sharedShare(a: ScoredRoute, b: ScoredRoute): number {
   return common / Math.max(a.intermediaries.length, b.intermediaries.length, 1);
 }
 
+const firstHop = (r: ScoredRoute) => r.nodes[1];
+
 /** Maps-style alternates: each must differ in its first intermediary, or share at most half its nodes. */
 export function selectDiverse(sorted: ScoredRoute[], limit: number, cfg: RoutingConfig): ScoredRoute[] {
   const picked: ScoredRoute[] = [];
   const firsts = new Set<string>();
   // Pass 1: the best route through each distinct first intermediary (the person you would actually ask).
+  // A direct route has no intermediary and counts as its own distinct first hop.
   for (const c of sorted) {
     if (picked.length >= limit) break;
-    if (firsts.has(c.intermediaries[0])) continue;
-    firsts.add(c.intermediaries[0]);
+    if (firsts.has(firstHop(c))) continue;
+    firsts.add(firstHop(c));
     picked.push(c);
   }
   // Pass 2: fill with routes that share a first intermediary but at most half their nodes.
   for (const c of sorted) {
     if (picked.length >= limit) break;
     if (picked.includes(c)) continue;
-    if (picked.every((a) => a.intermediaries[0] !== c.intermediaries[0] || sharedShare(a, c) <= cfg.diversity_max_shared)) picked.push(c);
+    if (picked.every((a) => firstHop(a) !== firstHop(c) || sharedShare(a, c) <= cfg.diversity_max_shared)) picked.push(c);
   }
   return picked.sort(compareRoutes);
 }

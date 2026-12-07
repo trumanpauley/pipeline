@@ -44,7 +44,8 @@ function ProfileStep({ email, onDone }: { email: string; onDone: () => void }) {
   const [handle, setHandle] = useState('');
   const [handleEdited, setHandleEdited] = useState(false);
   const [headline, setHeadline] = useState('');
-  const [disc, setDisc] = useState<Visibility>('community');
+  // Contract §6: discoverable defaults to 'private'. The person chooses; nothing is shared until they do.
+  const [disc, setDisc] = useState<Visibility>('private');
   const [save, busy, err] = useMutation(api.profileUpsert);
   const ids = { name: useId(), handle: useId(), headline: useId() };
   const h = handleEdited ? handle : slugify(name);
@@ -65,7 +66,7 @@ function ProfileStep({ email, onDone }: { email: string; onDone: () => void }) {
       <fieldset className="vis-opts">
         <legend>Who can find you</legend>
         <Segmented label="Who can find you" value={disc} onChange={setDisc} options={[{ value: 'community', label: 'My communities' }, { value: 'network', label: 'Anyone on Pipeline' }, { value: 'private', label: 'Nobody yet' }]} />
-        <span className="field-hint">You can change this any time. Your relationships stay private either way.</span>
+        <span className="field-hint">Nobody can find you until you choose. Your relationships stay private either way, and you can change this any time.</span>
       </fieldset>
       <ErrorLine text={errorText(err)} />
       <div className="onb-actions"><span /><button className="btn btn-primary" disabled={busy || !name.trim() || h.length < 3}>Continue <Icon name="arrow" size={16} /></button></div>

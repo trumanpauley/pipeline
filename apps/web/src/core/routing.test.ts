@@ -51,9 +51,17 @@ describe('routeId', () => {
 });
 
 describe('findCandidates exclusions', () => {
-  it('finds a one-intermediary route and never returns a direct edge as an intro', () => {
+  it('returns a direct route (0 intermediaries) alongside routes through people (v0.2)', () => {
     const r = findCandidates(input([e('me', 'a'), e('a', 't'), e('me', 't')]), CFG);
-    expect(r.map((x) => x.nodes)).toEqual([['me', 'a', 't']]);
+    expect(r.map((x) => x.nodes).sort()).toEqual([['me', 'a', 't'], ['me', 't']]);
+    const direct = r.find((x) => x.intermediaries.length === 0)!;
+    expect(direct.hopP.length).toBe(1);
+  });
+
+  it('route ids are the first 32 hex characters of sha256 of the comma-joined nodes (contract §6)', () => {
+    // sha256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+    expect(routeId(['abc'])).toBe('ba7816bf8f01cfea414140de5dae2223');
+    expect(routeId(['me', 'a', 't'])).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it('excludes hidden edges', () => {
@@ -168,7 +176,7 @@ describe('property: random graphs', () => {
         expect(new Set(r.nodes).size).toBe(r.nodes.length);
         expect(r.nodes[0]).toBe('me');
         expect(r.nodes[r.nodes.length - 1]).toBe('t');
-        expect(r.intermediaries.length).toBeGreaterThanOrEqual(1);
+        expect(r.intermediaries.length).toBeGreaterThanOrEqual(0);
         expect(r.intermediaries.length).toBeLessThanOrEqual(CFG.max_intermediaries);
         for (let i = 0; i < r.nodes.length - 1; i++) expect(valid.has(`${r.nodes[i]}>${r.nodes[i + 1]}`)).toBe(true);
       }

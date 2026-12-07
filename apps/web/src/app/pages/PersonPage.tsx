@@ -9,7 +9,7 @@ import { NetworkMap } from '../../components/NetworkMap';
 import { ComfortDial } from '../../components/ComfortDial';
 import { useAppData } from '../AppContext';
 import { IntroComposer } from '../IntroComposer';
-import { LIKELY, routeSentence, routeWhy } from '../routeText';
+import { LIKELY, firstAsk, isDirect, priceText, routeSentence, routeWhy } from '../routeText';
 
 /**
  * /app/p/:handle — the person, the routes to them, and the intro composer. Desktop and tablet: the map
@@ -37,6 +37,9 @@ export function PersonPage({ handle }: { handle: string }) {
 
   const background = useMemo(() => relationships.filter((r) => !r.hidden_from_routing).map((r) => r.person), [relationships]);
   const direct = target ? relationships.find((r) => r.person.id === target.id) : undefined;
+  // An unsaved what-if: the composer saves it before sending, because the server only honours saved comfort.
+  const whatIfRel = whatIf ? relationships.find((r) => r.person.id === whatIf.person) : undefined;
+  const pending = whatIf && whatIfRel && whatIf.value !== whatIfRel.comfort ? { rel: whatIfRel, value: whatIf.value } : null;
 
   if (person.error) {
     return <div className="center-fill"><div className="empty"><h1 className="t-h2">We couldn’t find that person</h1><p>They may not be visible to you.</p><Link to="/app" className="link">Back to search</Link></div></div>;
@@ -44,10 +47,10 @@ export function PersonPage({ handle }: { handle: string }) {
 
   const panel = target ? (
     composing && active
-      ? <IntroComposer route={active} target={target} me={me} onBack={() => setComposing(false)} />
+      ? <IntroComposer route={active} target={target} me={me} onBack={() => setComposing(false)} pendingComfort={pending} />
       : <PersonDetail target={target} routes={list} loading={routes.loading && !routes.data} error={routes.error ? errorText(routes.error) : null}
           active={active} onSelect={setSelected} onHover={setHover} direct={direct} onAsk={() => setComposing(true)}
-          whatIf={whatIf} setWhatIf={setWhatIf} relationships={relationships} previewing={!!whatIf && whatIf.value !== relationships.find((r) => r.person.id === whatIf.person)?.comfort} />
+          whatIf={whatIf} setWhatIf={setWhatIf} relationships={relationships} previewing={!!pending} />
   ) : <div className="center-fill"><Spinner /></div>;
 
   return (
@@ -78,7 +81,7 @@ function PersonDetail({ target, routes, loading, error, active, onSelect, onHove
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? routes : routes.slice(0, 3);
   const first = firstName(target.display_name);
-  const hop = active?.people[0];
+  const hop = active ? firstAsk(active, target) : undefined;
   // Keep the what-if person stable even if dragging their comfort below the floor removes their route.
   const whatIfPerson = whatIf ? relationships.find((r) => r.person.id === whatIf.person) : hop ? relationships.find((r) => r.person.id === hop.id) : undefined;
 
@@ -101,12 +104,12 @@ function PersonDetail({ target, routes, loading, error, active, onSelect, onHove
           {target.headline && <p className="muted">{target.headline}</p>}
           <p className="person-meta">
             <KarmaMark value={target.lifetime_karma} /><span className="faint">lifetime karma earned</span>
-            {target.shared_communities.length > 0 && <span>· {target.shared_communities.map((c) => c.name).join(', ')}</span>}
           </p>
+          {target.shared_communities.length > 0 && <p className="small faint">Both in {target.shared_communities.map((c) => c.name).join(', ')}</p>}
         </div>
       </header>
 
-      {direct && <p className="small muted">You already know {first}. Routes below go through other people, in case that feels easier.</p>}
+      {direct && !loading && routes.length > 0 && !routes.some(isDirect) && <p className="small muted">You know {first}, but that connection isn’t available for routing right now, so routes below go through other people.</p>}
 
       <section className="panel-section" aria-labelledby="routes-h">
         <div className="section-head">
@@ -131,7 +134,7 @@ function PersonDetail({ target, routes, loading, error, active, onSelect, onHove
         )}
         {active && (
           <button type="button" className="btn btn-primary btn-block" onClick={onAsk}>
-            Ask {firstName(active.people[0].display_name)} for an intro <span className="btn-sub">· {active.price} karma</span>
+            {isDirect(active) ? `Ask ${first} directly` : `Ask ${firstName(firstAsk(active, target).display_name)} for an intro`} <span className="btn-sub">· {priceText(active)}</span>
           </button>
         )}
       </section>
@@ -148,25 +151,29 @@ function RouteOption({ route, target, checked, onSelect, onHover }: {
   route: Route; target: PublicProfile; checked: boolean; onSelect: () => void; onHover: (id: string | null) => void;
 }) {
   const likely = LIKELY[route.likelihood_band];
-  const covered = route.funding_options.find((o) => o.account === 'organization' && o.covers >= route.price);
+  const covered = route.funding_options.find((o) => o.account === 'organization' && o.covers >= route.price && o.covers > 0);
   return (
     <button type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1} data-route={route.id} className="route"
       aria-label={routeSentence(route, target)} onClick={onSelect} onMouseEnter={() => onHover(route.id)} onMouseLeave={() => onHover(null)}
       onFocus={() => onHover(route.id)} onBlur={() => onHover(null)}>
       <span className="route-top">
-        <span className="route-tag">{route.recommended ? 'Recommended' : `${route.intermediaries} ${route.intermediaries === 1 ? 'intro' : 'intros'} away`}</span>
+        <span className="route-tag">{route.recommended ? 'Recommended' : isDirect(route) ? 'Direct' : `${route.intermediaries} ${route.intermediaries === 1 ? 'intro' : 'intros'} away`}</span>
         <span className="likely"><b aria-hidden="true">{[1, 2, 3].map((n) => <i key={n} className={n <= likely.bars ? 'on' : ''} />)}</b><span className="small">{likely.label}</span></span>
       </span>
       <span className="chain">
-        {route.people.map((p, i) => (
-          <span key={p.id} className="chain">{i > 0 && <span className="link-line" />}<Avatar person={p} size={26} /></span>
-        ))}
-        <span className="chain-names" style={{ marginLeft: 10 }}>{route.people.map((p) => firstName(p.display_name)).join(' → ')}</span>
+        {isDirect(route)
+          ? <><Avatar person={target} size={26} tone="target" /><span className="chain-names" style={{ marginLeft: 10 }}>{firstName(target.display_name)}, directly</span></>
+          : <>
+            {route.people.map((p, i) => (
+              <span key={p.id} className="chain">{i > 0 && <span className="link-line" />}<Avatar person={p} size={26} /></span>
+            ))}
+            <span className="chain-names" style={{ marginLeft: 10 }}>{route.people.map((p) => firstName(p.display_name)).join(' → ')}</span>
+          </>}
       </span>
-      <span className="route-why">{routeWhy(route)}</span>
+      <span className="route-why">{routeWhy(route, target)}</span>
       <span className="route-foot">
-        <span>{covered ? covered.label : 'From your karma'}</span>
-        <span className="price"><Icon name="zap" size={13} />{route.price}</span>
+        <span>{route.price === 0 ? 'No karma needed' : covered ? covered.label : 'From your karma'}</span>
+        <span className="price">{route.price === 0 ? 'Free' : <><Icon name="zap" size={13} />{route.price}</>}</span>
       </span>
     </button>
   );

@@ -12,7 +12,8 @@
  */
 
 export type AccountKind = 'user' | 'organization' | 'escrow' | 'system';
-export type TxnKind = 'grant' | 'earn_intro' | 'earn_help' | 'hold' | 'release_refund' | 'settle' | 'adjustment';
+/** Matches app.karma_txns.kind (contract §6). */
+export type TxnKind = 'grant' | 'org_fund' | 'hold' | 'refund' | 'settle' | 'bonus' | 'adjustment';
 
 export interface Account { id: string; owner_kind: AccountKind; owner_id: string | null }
 export interface Txn {
@@ -166,7 +167,7 @@ export function refundIntro(s: LedgerState, introId: string, economyVersion: num
   if (h.state === 'refunded') return { replayed: true };
   if (h.state !== 'held') throw new LedgerError('invalid_state', `hold is ${h.state}`);
   if (h.amount > 0) {
-    postTxn(s, { kind: 'release_refund', idempotency_key: `refund:${introId}`, intro_id: introId, economy_version: economyVersion, label, now,
+    postTxn(s, { kind: 'refund', idempotency_key: `refund:${introId}`, intro_id: introId, economy_version: economyVersion, label, now,
       entries: [{ account_id: ESCROW, amount: -h.amount }, { account_id: h.account_id, amount: h.amount }] });
   }
   h.state = 'refunded';

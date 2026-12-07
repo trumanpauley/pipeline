@@ -88,9 +88,11 @@ export function errorText(e: ApiError | null | undefined): string | null {
     case 'not_authenticated': return 'Your session ended. Sign in again.';
     case 'forbidden': return 'You can’t do that here.';
     case 'not_found': return 'We couldn’t find that. It may not be visible to you.';
-    case 'invalid_input': return e.message.includes('handle_taken') ? 'That handle is taken. Try another.' : 'Something in that isn’t quite right. Check it and try again.';
+    case 'invalid_input': return 'Something in that isn’t quite right. Check it and try again.';
     case 'insufficient_karma': return 'Not enough karma for this one. Choose another way to cover it.';
-    case 'duplicate_request': return 'You already have an open request to this person.';
+    case 'duplicate_request':
+      if (e.detail === 'handle_taken') return 'That handle is taken. Try another.';
+      return 'That’s already been done. There’s an open request or report for this.';
     case 'invalid_state': return 'This request has moved on. Refresh to see where it is.';
     case 'rate_limited': return 'Too many tries. Wait a moment and try again.';
     case 'consent_required': return 'That route is no longer available. Pick another.';

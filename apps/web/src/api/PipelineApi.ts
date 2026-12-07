@@ -24,11 +24,15 @@ export interface PipelineApi {
   communityJoin(communityId: UUID): Promise<Community>;
   communityLeave(communityId: UUID): Promise<void>;
   communitySetRoutable(communityId: UUID, routable: boolean): Promise<void>;
-  communityMembers(communityId: UUID, limit: number, offset: number): Promise<PublicProfile[]>;
+  communityMembers(communityId: UUID, limit?: number, offset?: number): Promise<PublicProfile[]>;
 
   // Relationships (private)
   relationshipList(): Promise<Relationship[]>;
-  relationshipSet(person: UUID, comfort: number | null, closeness: number | null, routeConsent?: Visibility): Promise<Relationship>;
+  /**
+   * Overwrites every field (contract v0.2; open question 12). Consent is required here, although the RPC
+   * defaults it to 'private', so a comfort edit can never silently reset someone's consent.
+   */
+  relationshipSet(person: UUID, comfort: number | null, closeness: number | null, routeConsent: Visibility): Promise<Relationship>;
   relationshipSetConsent(person: UUID, routeConsent: Visibility): Promise<Relationship>;
   relationshipHide(person: UUID, hidden: boolean): Promise<Relationship>;
   relationshipRemove(person: UUID): Promise<void>;

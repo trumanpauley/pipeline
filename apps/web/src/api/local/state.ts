@@ -18,11 +18,12 @@ export interface LocalIntro {
   id: string; requester: string; target: string; route: string[]; current_hop: number; status: IntroStatus;
   message: string; price: number; funding_account: string; funding_org: string | null; idempotency_key: string;
   confirm_key: string | null; economy_version: number; expires_at: string; created_at: string; resolved_at: string | null;
+  accepted_at: string | null;
 }
 export interface IntroEvent { intro_id: string; actor: string | null; kind: string; detail: Record<string, string>; at: string }
 
 export interface LocalState {
-  version: 1;
+  version: 2;
   users: Record<string, LocalUser>;
   orgs: SeedOrg[];
   orgMembers: { org_id: string; user_id: string }[];
@@ -48,13 +49,13 @@ export function seedState(now = new Date('2026-12-07T15:00:00Z'), economy: Econo
   const iso = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
   const ledger = emptyLedger();
   const s: LocalState = {
-    version: 1, users: {}, orgs: ORGS, orgMembers: [], communities: COMMUNITIES, members: [], edges: [], intros: [], events: [], disputes: [], ledger, seq: 1000,
+    version: 2, users: {}, orgs: ORGS, orgMembers: [], communities: COMMUNITIES, members: [], edges: [], intros: [], events: [], disputes: [], ledger, seq: 1000,
   };
   const rand = rng(20261207);
 
   for (const o of ORGS) {
     const acct = ensureAccount(ledger, 'organization', o.id);
-    postTxn(ledger, { kind: 'grant', idempotency_key: `budget:${o.id}`, economy_version: economy.version, label: `${o.name} karma budget`, now: iso(90),
+    postTxn(ledger, { kind: 'org_fund', idempotency_key: `budget:${o.id}`, economy_version: economy.version, label: `${o.name} karma budget`, now: iso(90),
       entries: [{ account_id: SYSTEM, amount: -o.budget }, { account_id: acct, amount: o.budget }] });
   }
 
@@ -117,7 +118,7 @@ export function seedState(now = new Date('2026-12-07T15:00:00Z'), economy: Econo
     s.intros.push({
       id, requester: uid(r), target: uid(t), route: via.map(uid), current_hop: via.length, status: 'completed', message: 'Past introduction (synthetic).',
       price, funding_account: funding, funding_org: null, idempotency_key: `seed:${id}`, confirm_key: `seed-confirm:${id}`, economy_version: economy.version,
-      expires_at: iso(daysAgo - 11), created_at: iso(daysAgo + 3), resolved_at: iso(daysAgo),
+      expires_at: iso(daysAgo - 6), created_at: iso(daysAgo + 3), resolved_at: iso(daysAgo), accepted_at: iso(daysAgo + 1),
     });
   });
 
@@ -129,7 +130,8 @@ export function seedState(now = new Date('2026-12-07T15:00:00Z'), economy: Econo
     s.intros.push({
       id, requester: uid(r), target: uid(t), route: via.map(uid), current_hop: hop, status, message: msg, price, funding_account: funding,
       funding_org: orgFunded ? 'org-northgate' : null, idempotency_key: `seed:${id}`, confirm_key: null, economy_version: economy.version,
-      expires_at: new Date(now.getTime() + (economy.intro_expiry_days - daysAgo) * 86_400_000).toISOString(), created_at: iso(daysAgo), resolved_at: null,
+      // Each holder has per_hop hours from the last hand-off; seeded requests have about two days left.
+      expires_at: new Date(now.getTime() + (economy.expiry_hours.per_hop - 24) * 3_600_000).toISOString(), created_at: iso(daysAgo), resolved_at: null, accepted_at: null,
     });
   };
   open('intro-ben-priya', 'ben-carter', 'yuki-sato', ['jordan-lee'], 0, 'pending',

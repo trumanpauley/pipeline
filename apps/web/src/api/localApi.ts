@@ -60,9 +60,10 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     if (!id || !s.users[id]) return fail('not_authenticated');
     return s.users[id];
   };
+  /** Contract §6 (v0.2): before profile_upsert every RPC except public_config, profile_upsert and profile_me answers forbidden. */
   const meWithProfile = (): LocalUser => {
     const u = me();
-    if (!u.has_profile) fail('not_found', 'profile');
+    if (!u.has_profile) fail('forbidden', 'onboarding');
     return u;
   };
   const activeComms = (userId: string) => new Set(s.members.filter((m) => m.user_id === userId && m.status === 'active').map((m) => m.community_id));
@@ -101,7 +102,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     ...publicProfile(u.id, u.id),
     shared_communities: [],
     discoverable: u.discoverable,
-    // There is no explicit "finish onboarding" RPC in contract v0.1: a profile plus at least one community counts.
+    // There is no explicit "finish onboarding" RPC in the contract: a profile plus at least one community counts.
     onboarding_complete: u.has_profile && s.members.some((m) => m.user_id === u.id && (m.status === 'active' || m.status === 'pending')),
     karma_balance: balance(L, userAccountId(u.id)),
   });
@@ -174,11 +175,22 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     return { source: requester, target, edges, nodes, comfortOverrides: overrides };
   };
 
-  /** Reasons cite only non-private facts the requester may know: communities they can see, and past completed intros. */
+  /**
+   * Mirrors app.hop_reasons (contract §6): the viewer's OWN comfort for their own hop only, communities the
+   * viewer belongs to (or a party's own), orgs the viewer belongs to. Never another person's rating.
+   */
   const reasonsFor = (viewer: string, a: string, b: string): string[] => {
-    const out = sharedComms(a, b).filter((c) => canSeeCommunity(viewer, c) && (community(c)!.visibility === 'public' || activeComms(viewer).has(c)))
-      .slice(0, 2).map((c) => (a === viewer ? `You’re both in ${community(c)!.name}` : `Both in ${community(c)!.name}`));
-    if (completedBetween(a, b) > 0) out.push('Made an introduction together before');
+    const out: string[] = [];
+    if (a === viewer) {
+      const c = edgeOf(viewer, b)?.comfort ?? null;
+      out.push(c !== null && c >= 75 ? 'You feel very comfortable asking' : c !== null && c >= 50 ? 'You feel comfortable asking' : 'Someone you know');
+    }
+    const mine = activeComms(viewer);
+    const partyIsViewer = viewer === a || viewer === b;
+    out.push(...sharedComms(a, b).filter((c) => partyIsViewer || mine.has(c)).map((c) => community(c)!.name).sort().slice(0, 2).map((n) => `Both in ${n}`));
+    const myOrgs = orgsOf(viewer);
+    const org = s.orgs.filter((o) => orgsOf(a).includes(o.id) && orgsOf(b).includes(o.id) && (partyIsViewer || myOrgs.includes(o.id))).map((o) => o.name).sort()[0];
+    if (org) out.push(`Both at ${org}`);
     return out.length ? out : ['Connected on Pipeline'];
   };
 
@@ -209,8 +221,9 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     if (!raw) return null;
     const out: Record<string, number> = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) fail('invalid_input', 'override');
-      if (edgeOf(viewer, k)) out[k] = v; // only the caller's own outgoing edges; anything else is ignored
+      if (!edgeOf(viewer, k)) fail('forbidden', 'override'); // only the caller's own outgoing edges (contract §6)
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 100) fail('invalid_input', 'override');
+      out[k] = v;
     }
     return out;
   };
@@ -233,11 +246,15 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       position = { hop: idx + 1, of: i.route.length };
       reasons = reasonsFor(viewer, viewer, nextId);
     } else if (role === 'target') {
-      const prev = i.route[i.route.length - 1] ?? i.requester;
-      reasons = reasonsFor(viewer, prev, viewer);
+      reasons = reasonsFor(viewer, i.requester, viewer);
     } else {
-      const nodes = [i.requester, ...i.route, i.target];
-      reasons = [...new Set(nodes.slice(1).flatMap((v, k) => reasonsFor(viewer, nodes[k], v)))];
+      // Requester (v0.2): who holds it now while open, null once resolved, so a decline never reveals who declined.
+      const holder = currentActor(i);
+      if (holder) {
+        next = publicProfile(viewer, holder);
+        position = { hop: i.current_hop + 1, of: i.route.length + 1 };
+      }
+      reasons = reasonsFor(viewer, viewer, i.route[0] ?? i.target);
     }
     return {
       id: i.id, status: i.status, role, requester: publicProfile(viewer, i.requester), target: publicProfile(viewer, i.target),
@@ -257,12 +274,13 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     return n;
   };
 
-  const settleLabel = 'Earned: helped an introduction';
-  const refundLabel = 'Refund: introduction not completed';
+  const timing = { perHopHours: E.expiry_hours.per_hop, confirmHours: E.expiry_hours.confirm, disputeWindowDays: E.dispute_window_days };
+  const settleLabel = 'Thanks for making an introduction';
+  const refundLabel = 'Returned: intro not completed';
   const apply = (i: LocalIntro, action: IntroAction, actor: string, detail: Record<string, string> = {}) => {
     let res;
     try {
-      res = transition(i, action, actor, now(), E.dispute_window_days);
+      res = transition(i, action, actor, now(), timing);
     } catch (err) {
       if (err instanceof IntroError) fail(err.code);
       throw err;
@@ -273,7 +291,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const { perHop } = splitReward(i.price, i.route.length, E);
       settleIntro(L, i.id, i.route.map((u, h) => ({ account_id: ensureAccount(L, 'user', u), amount: perHop[h] })), E.version, settleLabel, now().toISOString());
     }
-    Object.assign(i, { status: res.next.status, current_hop: res.next.current_hop, resolved_at: res.next.resolved_at });
+    Object.assign(i, { status: res.next.status, current_hop: res.next.current_hop, resolved_at: res.next.resolved_at, expires_at: res.next.expires_at, accepted_at: res.next.accepted_at });
     s.events.push({ intro_id: i.id, actor: actor === 'system' ? null : actor, kind: action, detail, at: now().toISOString() });
   };
 
@@ -302,7 +320,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const found = Object.values(s.users).find((u) => u.email === e);
       if (found) return found.id;
       const id = nextId('u');
-      s.users[id] = { id, email: e, handle: null, display_name: '', headline: null, discoverable: 'community', has_profile: false, created_at: now().toISOString() };
+      s.users[id] = { id, email: e, handle: null, display_name: '', headline: null, discoverable: 'private', has_profile: false, created_at: now().toISOString() };
       // Verified email domains grant org membership (domain join policy).
       const domain = e.split('@')[1];
       for (const o of s.orgs) if (o.domains.includes(domain)) s.orgMembers.push({ org_id: o.id, user_id: id });
@@ -323,7 +341,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const head = headline?.trim() || null;
       if (head && head.length > 140) fail('invalid_input', 'headline');
       const vis = checkVis(discoverable);
-      if (Object.values(s.users).some((x) => x.id !== u.id && x.handle === h)) fail('invalid_input', 'handle_taken');
+      if (Object.values(s.users).some((x) => x.id !== u.id && x.handle === h)) fail('duplicate_request', 'handle_taken');
       const first = !u.has_profile;
       Object.assign(u, { handle: h, display_name: name, headline: head, discoverable: vis, has_profile: true });
       const acct = ensureAccount(L, 'user', u.id);
@@ -334,7 +352,11 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       return myProfile(u);
     }),
 
-    profileMe: () => wrap(() => myProfile(meWithProfile())),
+    profileMe: () => wrap(() => {
+      const u = me();
+      if (!u.has_profile) fail('not_found', 'profile'); // the client sends the user to onboarding
+      return myProfile(u);
+    }),
 
     profileGet: (handle) => wrap(() => {
       const u = meWithProfile();
@@ -345,8 +367,9 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
 
     peopleSearch: (query, limit = 20) => wrap(() => {
       const u = meWithProfile();
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-      if (!terms.length) return [];
+      const q = query.trim();
+      if (q.length < 2 || q.length > 100) fail('invalid_input', 'p_query');
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
       const n = Math.max(1, Math.min(50, limit));
       return Object.values(s.users)
         .filter((x) => x.has_profile && x.id !== u.id && canSee(u.id, x.id))
@@ -363,7 +386,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     }),
 
     communityDiscover: (query) => wrap(() => {
-      const u = me();
+      const u = meWithProfile();
       const q = query?.trim().toLowerCase();
       return s.communities
         .filter((c) => c.visibility !== 'invite' && canSeeCommunity(u.id, c.id))
@@ -405,7 +428,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       m!.routable = !!routable;
     }),
 
-    communityMembers: (cid, limit, offset) => wrap(() => {
+    communityMembers: (cid, limit = 50, offset = 0) => wrap(() => {
       const u = meWithProfile();
       if (!activeComms(u.id).has(cid)) fail('forbidden');
       const n = Math.max(1, Math.min(100, limit || 50));
@@ -463,6 +486,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const u = meWithProfile();
       if (!s.users[target] || !canSee(u.id, target)) fail('not_found');
       if (target === u.id) fail('invalid_input', 'self');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10) fail('invalid_input', 'p_limit');
       const found = findRoutes(routingInput(u.id, target, parseOverrides(u.id, overrides)), R, limit);
       return found.map((r, i) => toRoute(u.id, r, i === 0));
     }),
@@ -479,7 +503,12 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       if (msg.length < 1 || msg.length > 2000) fail('invalid_input', 'message');
       if (funding !== 'personal' && funding !== 'organization') fail('invalid_input', 'funding');
       if (s.intros.some((i) => i.requester === u.id && i.target === target && isOpen(i.status))) fail('duplicate_request');
-      // Re-validate the route server-side: it must still be an eligible candidate right now.
+      const t0 = now().getTime();
+      const cooldownMs = E.retry_cooldown_hours * 3_600_000;
+      if (s.intros.some((i) => i.requester === u.id && i.target === target && (i.status === 'declined' || i.status === 'expired') && i.resolved_at && t0 - Date.parse(i.resolved_at) < cooldownMs)) fail('rate_limited', 'retry_cooldown');
+      if (s.intros.filter((i) => i.requester === u.id && t0 - Date.parse(i.created_at) < 86_400_000).length >= E.rate_limits.intro_requests_per_day) fail('rate_limited', 'per_day');
+      // Re-run the search with SAVED data only (no what-if overrides). A route that exists only under a
+      // what-if, or whose consent changed, is refused: the UI saves comfort first and re-fetches (contract §6).
       const route = findCandidates(routingInput(u.id, target, null), R).find((r) => r.id === routeId);
       if (!route) return fail('consent_required', 'route no longer available');
       const price = introPrice(route.intermediaries.length, E);
@@ -494,12 +523,13 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       }
       const id = nextId('intro');
       const tName = s.users[target].display_name;
-      holdForIntro(L, id, account, price, E.version, `Held: introduction to ${tName}`, now().toISOString()); // throws insufficient_karma / budget_exceeded
+      // A direct route is free: the zero hold records nothing in the ledger but keeps refund/settle exactly-once.
+      holdForIntro(L, id, account, price, E.version, `Held for an intro request to ${tName}`, now().toISOString()); // throws insufficient_karma / budget_exceeded
       const created = now();
       const i: LocalIntro = {
         id, requester: u.id, target, route: route.intermediaries, current_hop: 0, status: 'pending', message: msg, price,
         funding_account: account, funding_org: fundingOrg, idempotency_key: key, confirm_key: null, economy_version: E.version,
-        expires_at: new Date(created.getTime() + E.intro_expiry_days * 86_400_000).toISOString(), created_at: created.toISOString(), resolved_at: null,
+        expires_at: new Date(created.getTime() + E.expiry_hours.per_hop * 3_600_000).toISOString(), created_at: created.toISOString(), resolved_at: null, accepted_at: null,
       };
       s.intros.push(i);
       s.events.push({ intro_id: id, actor: u.id, kind: 'requested', detail: {}, at: i.created_at });
@@ -550,7 +580,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       const i = intro(id);
       if (!roleOf(i, u.id)) fail('not_found');
       if (!key?.trim()) fail('invalid_input', 'idempotency_key');
-      if (i.status === 'completed' && i.confirm_key === key && i.target === u.id) return toIntro(i, u.id);
+      if (i.status === 'completed' && i.target === u.id) return toIntro(i, u.id); // idempotent: a repeat pays nothing
       apply(i, 'confirm', u.id);
       i.confirm_key = key;
       return toIntro(i, u.id);
@@ -570,6 +600,7 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       if (!roleOf(i, u.id)) fail('not_found');
       const r = reason.trim();
       if (r.length < 1 || r.length > 1000) fail('invalid_input', 'reason');
+      if (s.disputes.some((d) => d.intro_id === i.id)) fail('duplicate_request'); // one dispute per intro
       apply(i, 'dispute', u.id, { reason: r });
       const dispute_id = nextId('dispute');
       s.disputes.push({ id: dispute_id, intro_id: i.id, by: u.id, reason: r, at: now().toISOString() });
@@ -580,16 +611,24 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     karmaSummary: () => wrap((): KarmaSummary => {
       const u = meWithProfile();
       const acct = userAccountId(u.id);
-      const mine = L.entries.filter((e) => e.account_id === acct);
-      const recent = mine.slice(-12).reverse().map((e) => {
-        const t = L.txns.find((x) => x.id === e.txn_id)!;
-        return { id: String(e.id), kind: t.kind, amount: e.amount, created_at: t.created_at, label: t.label };
-      });
+      // One row per transaction on the caller's account, newest first, at most 20 (contract §6).
+      const sums = new Map<string, number>();
+      for (const e of L.entries) if (e.account_id === acct) sums.set(e.txn_id, (sums.get(e.txn_id) ?? 0) + e.amount);
+      const recent = L.txns.filter((t) => sums.has(t.id))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .slice(0, 20)
+        .map((t) => ({ id: t.id, kind: t.kind, amount: sums.get(t.id)!, created_at: t.created_at, label: KARMA_LABEL[t.kind] ?? 'Karma' }));
       return { balance: balance(L, acct), held: heldFrom(L, acct), lifetime_earned: lifetimeEarned(L, acct), recent };
     }),
   };
   return api;
 }
+
+/** Same labels as api.karma_summary, so both backends read alike. */
+const KARMA_LABEL: Record<string, string> = {
+  grant: 'Welcome karma', hold: 'Held for an intro request', refund: 'Returned: intro not completed',
+  settle: 'Thanks for making an introduction', bonus: 'Community bonus', adjustment: 'Adjustment after review',
+};
 
 /** Results are copies: callers can never mutate backend state through a returned object. */
 function structuredCloneSafe<T>(v: T): T {

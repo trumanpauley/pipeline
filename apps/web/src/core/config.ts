@@ -55,35 +55,44 @@ export const DEFAULT_ROUTING: RoutingConfig = {
 
 export interface EconomyConfig {
   version: number;
-  /** Karma granted once when a profile is created. */
+  /** Karma granted once when a profile is created (placeholder 100). */
   signup_grant: number;
-  /** price = base + per_intermediary × k */
-  intro_base_price: number;
-  intro_price_per_intermediary: number;
+  /** price = per_intermediary × k, clamped to [min, max]. A direct route (k = 0) is free (contract §6, v0.2). */
+  intro_price: { per_intermediary: number; min: number; max: number };
   /** Share of the price paid to intermediaries on completion (the rest goes to the system account). */
   intermediary_share: number;
-  intro_expiry_days: number;
+  /** Each holder gets `per_hop` hours; after the target accepts they have `confirm` hours to confirm. */
+  expiry_hours: { per_hop: number; confirm: number };
+  /** After a decline or expiry, a retry to the same person waits this long (rate_limited). */
+  retry_cooldown_hours: number;
+  rate_limits: { intro_requests_per_day: number };
   dispute_window_days: number;
 }
 
+/** Mirrors the placeholder row seeded in apps/web/supabase (20261207000001_foundation.sql). */
 export const DEFAULT_ECONOMY: EconomyConfig = {
   version: 1,
   signup_grant: 100,
-  intro_base_price: 5,
-  intro_price_per_intermediary: 15,
+  intro_price: { per_intermediary: 25, min: 0, max: 500 },
   intermediary_share: 1,
-  intro_expiry_days: 14,
+  expiry_hours: { per_hop: 72, confirm: 168 },
+  retry_cooldown_hours: 168,
+  rate_limits: { intro_requests_per_day: 20 },
   dispute_window_days: 7,
 };
 
-export const introPrice = (k: number, cfg: EconomyConfig): number =>
-  Math.max(0, Math.round(cfg.intro_base_price + cfg.intro_price_per_intermediary * k));
+export const introPrice = (k: number, cfg: EconomyConfig): number => {
+  if (k <= 0) return 0;
+  const { per_intermediary, min, max } = cfg.intro_price;
+  return Math.round(Math.min(max, Math.max(min, per_intermediary * k)));
+};
 
-/** Split a settled price among intermediaries. Integer amounts; the remainder goes to the earliest hops. */
+/** Split a settled price among intermediaries in integers. The remainder goes to the first intermediary (contract §6). */
 export function splitReward(price: number, k: number, cfg: EconomyConfig): { perHop: number[]; system: number } {
+  if (k <= 0) return { perHop: [], system: price };
   const pool = Math.floor(price * cfg.intermediary_share);
   const base = Math.floor(pool / k);
-  const rest = pool - base * k;
-  const perHop = Array.from({ length: k }, (_, i) => base + (i < rest ? 1 : 0));
+  const perHop = Array.from({ length: k }, () => base);
+  perHop[0] += pool - base * k;
   return { perHop, system: price - pool };
 }

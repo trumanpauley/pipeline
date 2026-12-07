@@ -129,8 +129,16 @@ describe('intro hold / settle / refund', () => {
 });
 
 describe('pricing config', () => {
-  it('prices from config, never hardcoded', () => {
-    expect(introPrice(1, DEFAULT_ECONOMY)).toBe(DEFAULT_ECONOMY.intro_base_price + DEFAULT_ECONOMY.intro_price_per_intermediary);
-    expect(introPrice(2, { ...DEFAULT_ECONOMY, intro_base_price: 0, intro_price_per_intermediary: 7 })).toBe(14);
+  it('prices per_intermediary × k from config, clamped to [min, max]; direct routes are free (v0.2)', () => {
+    expect(introPrice(1, DEFAULT_ECONOMY)).toBe(DEFAULT_ECONOMY.intro_price.per_intermediary);
+    expect(introPrice(2, { ...DEFAULT_ECONOMY, intro_price: { per_intermediary: 7, min: 0, max: 500 } })).toBe(14);
+    expect(introPrice(3, { ...DEFAULT_ECONOMY, intro_price: { per_intermediary: 40, min: 0, max: 100 } })).toBe(100);
+    expect(introPrice(1, { ...DEFAULT_ECONOMY, intro_price: { per_intermediary: 5, min: 10, max: 100 } })).toBe(10);
+    expect(introPrice(0, DEFAULT_ECONOMY)).toBe(0);
+  });
+
+  it('splits rewards equally with the remainder to the first intermediary', () => {
+    expect(splitReward(50, 3, DEFAULT_ECONOMY).perHop).toEqual([18, 16, 16]);
+    expect(splitReward(0, 0, DEFAULT_ECONOMY).perHop).toEqual([]);
   });
 });

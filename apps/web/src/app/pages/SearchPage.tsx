@@ -48,7 +48,9 @@ function Results() {
   const api = useApi();
   const { query } = useAppData();
   const q = useDebounced(query.trim(), 160);
-  const res = useQuery(q ? () => api.peopleSearch(q, 20) : null, [q]);
+  // people_search takes 2–100 characters (contract §6).
+  const ok = q.length >= 2 && q.length <= 100;
+  const res = useQuery(ok ? () => api.peopleSearch(q, 20) : null, [q]);
   const list = res.data ?? [];
   const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -62,9 +64,10 @@ function Results() {
     <div className="panel-section">
       <div className="section-head">
         <h2 className="t-h2">People</h2>
-        <span className="small faint" aria-live="polite">{res.loading && !res.data ? <Spinner label="Searching" /> : `${list.length} ${list.length === 1 ? 'match' : 'matches'}`}</span>
+        <span className="small faint" aria-live="polite">{!ok ? '' : res.loading && !res.data ? <Spinner label="Searching" /> : `${list.length} ${list.length === 1 ? 'match' : 'matches'}`}</span>
       </div>
-      {list.length === 0 && !res.loading && (
+      {!ok && <p className="small faint">Type at least two letters.</p>}
+      {ok && list.length === 0 && !res.loading && (
         <div className="empty"><p>No one visible to you matches “{q}”.</p><p className="small faint">People only appear when they share a community with you or are open to everyone on Pipeline.</p></div>
       )}
       <ul className="rows search-results-list" id="search-results" onKeyDown={onKey}>

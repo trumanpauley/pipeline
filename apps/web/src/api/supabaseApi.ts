@@ -10,10 +10,11 @@ import { API_ERROR_CODES, ApiError, type ApiErrorCode } from './types';
 
 type Args = Record<string, unknown>;
 
-export function toApiError(err: { message?: string; code?: string } | null | undefined): ApiError {
+export function toApiError(err: { message?: string; code?: string; details?: string | null } | null | undefined): ApiError {
   const msg = (err?.message ?? '').trim();
   const code = API_ERROR_CODES.find((c) => msg === c || msg.startsWith(`${c}:`));
-  if (code) return new ApiError(code as ApiErrorCode, msg);
+  // Contract §6: P0001, message = the code, details = an optional machine hint (e.g. handle_taken).
+  if (code) return new ApiError(code as ApiErrorCode, err?.details?.trim() || null);
   if (err?.code === 'PGRST301' || /JWT/i.test(msg)) return new ApiError('not_authenticated', msg);
   return new ApiError('unknown', msg || 'request failed');
 }

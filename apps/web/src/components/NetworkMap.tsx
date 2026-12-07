@@ -27,7 +27,12 @@ function curve(ax: number, ay: number, bx: number, by: number, bend: number) {
   return { d: `M${ax.toFixed(1)} ${ay.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`, mid: { x: 0.25 * ax + 0.5 * cx + 0.25 * bx, y: 0.25 * ay + 0.5 * cy + 0.25 * by } };
 }
 const hash01 = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return ((x >>> 0) % 10000) / 10000; };
-export const communityFromReason = (r: string | undefined) => (r ? (/(?:both in) (.+)$/i.exec(r)?.[1] ?? null) : null);
+export const communityFromReason = (r: string | undefined) => (r ? (/^both in (.+)$/i.exec(r)?.[1] ?? null) : null);
+/** The first shared community among a hop's reasons (the first reason may be the viewer's own comfort phrase). */
+export const communityOf = (reasons: string[] | undefined): string | null => {
+  for (const r of reasons ?? []) { const c = communityFromReason(r); if (c) return c; }
+  return null;
+};
 
 function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, routes: MapRoute[], bg: MapPerson[]) {
   const portrait = w < 560 ? h > w * 0.9 : h > w * 1.35;
@@ -79,8 +84,10 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
       const existing = byKey.get(key);
       if (existing) { existing.routes.push(r.id); return; }
       const A = nodes.get(a)!, B = nodes.get(b)!;
-      const c = curve(A.x, A.y, B.x, B.y, (ri === 0 ? 0.05 : 0.09) * (i % 2 ? -1 : 1));
-      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: 200 + i * HOP_MS, mid: c.mid, pill: communityFromReason(r.hops[i]?.reasons[0]) };
+      // A direct route (no intermediaries) arcs clear of the lane-0 route unless it is itself the recommended one.
+      const bend = r.people.length === 0 && ri > 0 ? 0.3 : (ri === 0 ? 0.05 : 0.09) * (i % 2 ? -1 : 1);
+      const c = curve(A.x, A.y, B.x, B.y, bend);
+      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: 200 + i * HOP_MS, mid: c.mid, pill: communityOf(r.hops[i]?.reasons) };
       byKey.set(key, e);
       edges.push(e);
     });
@@ -191,6 +198,9 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
           })}
           <g className="m-pills" aria-hidden="true">{g.edges.filter((e) => e.pill && selected && e.routes.includes(selected)).map((e) => {
             const wd = e.pill!.length * 6.1 + 20;
+            // Skip a pill that would cover a node; the route card already names the community.
+            const covers = g.nodes.some((n) => n.role !== 'bg' && Math.abs(n.x - e.mid.x) < wd / 2 + n.r + 2 && Math.abs(n.y - e.mid.y) < 11 + n.r + 2);
+            if (covers) return null;
             return (
               <g key={`${e.key}-pill`} transform={`translate(${e.mid.x.toFixed(1)} ${e.mid.y.toFixed(1)})`} className="m-pill" style={dly(e.delay + 300)}>
                 <rect x={-wd / 2} y={-11} width={wd} height={22} rx={11} />

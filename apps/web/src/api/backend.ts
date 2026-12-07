@@ -46,7 +46,7 @@ export async function loadBackend(): Promise<Backend | BackendProblem> {
   try {
     const raw = sessionStorage.getItem(SNAPSHOT);
     state = raw ? JSON.parse(raw) : undefined;
-    if (state && state.version !== 1) state = undefined;
+    if (state && state.version !== 2) state = undefined;
   } catch {
     state = undefined;
   }

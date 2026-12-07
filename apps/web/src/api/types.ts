@@ -118,11 +118,17 @@ export const API_ERROR_CODES: readonly ApiErrorCode[] = [
   'duplicate_request', 'invalid_state', 'rate_limited', 'consent_required', 'budget_exceeded',
 ];
 
+/**
+ * `code` is a contract §1 code. `detail` is the short machine hint from PostgREST `details`
+ * (e.g. `handle_taken`); branch on it if needed, but never show it raw (contract §6).
+ */
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'unknown';
-  constructor(code: ApiErrorCode | 'unknown', detail?: string) {
+  readonly detail: string | null;
+  constructor(code: ApiErrorCode | 'unknown', detail?: string | null) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = 'ApiError';
     this.code = code;
+    this.detail = detail ?? null;
   }
 }

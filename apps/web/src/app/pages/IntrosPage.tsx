@@ -88,19 +88,15 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
   const api = useApi();
   const { toast } = useAppData();
   const [note, setNote] = useState('');
-  const [reason, setReason] = useState('');
-  const [disputing, setDisputing] = useState(false);
   const noteId = useId();
-  const reasonId = useId();
   const [forward, fBusy, fErr] = useMutation(api.introForward);
   const [decline, dBusy, dErr] = useMutation(api.introDecline);
   const [accept, aBusy, aErr] = useMutation(api.introAccept);
   const [confirm, cBusy, cErr] = useMutation(api.introConfirm);
   const [cancel, xBusy, xErr] = useMutation(api.introCancel);
-  const [dispute, pBusy, pErr] = useMutation(api.introDispute);
   const [confirmKey] = useState(() => newKey('confirm'));
-  const busy = fBusy || dBusy || aBusy || cBusy || xBusy || pBusy;
-  const err = errorText(fErr ?? dErr ?? aErr ?? cErr ?? xErr ?? pErr);
+  const busy = fBusy || dBusy || aBusy || cBusy || xBusy;
+  const err = errorText(fErr ?? dErr ?? aErr ?? cErr ?? xErr);
   const req = firstName(i.requester.display_name);
   const open = i.status === 'pending' || i.status === 'forwarded' || i.status === 'accepted';
 
@@ -122,8 +118,9 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
         {open && next && (
           <>
             <div className="field">
-              <label htmlFor={noteId}>Add a note for {firstName(next.display_name)} (optional)</label>
-              <textarea id={noteId} className="input" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={`A line on why ${req} is worth meeting`} />
+              <label htmlFor={noteId}>Private note (optional)</label>
+              <textarea id={noteId} className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={`${noteId}-hint`} />
+              <span className="field-hint" id={`${noteId}-hint`}>Kept in Pipeline’s records only. {firstName(next.display_name)} and {req} don’t see it.</span>
             </div>
             <div className="actions">
               <button type="button" className="btn btn-primary" disabled={busy} onClick={async () => { if (await forward(i.id, note.trim() || null)) toast(nextIsTarget ? `Introduced ${req} to ${firstName(next.display_name)}. You’ll earn karma once it’s confirmed.` : `Passed to ${firstName(next.display_name)}.`); }}>
@@ -134,6 +131,7 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
             <p className="hold-note"><Icon name="eyeoff" size={15} />If you decline, {req} only sees “not available right now” and gets the karma back. Nobody is told who declined.</p>
           </>
         )}
+        {i.status === 'expired' && <DisputeForm intro={i} prompt="The target agreed but never confirmed? Tell us" />}
         <ErrorLine text={err} />
       </div>
     );
@@ -164,6 +162,8 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
             <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={async () => { if (await confirm(i.id, confirmKey)) toast('Confirmed. Thank you for closing the loop.'); }}>
               <Icon name="check" size={16} /> We’ve been introduced
             </button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={async () => { if (await decline(i.id)) toast('Declined quietly.'); }}>I’ve changed my mind</button>
+            <p className="hold-note"><Icon name="eyeoff" size={15} />Changing your mind is quiet too: {req} sees “not available right now”.</p>
           </>
         )}
         {i.status === 'completed' && <p className="status status-good">Introduced {i.resolved_at ? relDays(i.resolved_at) : ''}</p>}
@@ -172,7 +172,6 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
     );
   }
 
-  const canDispute = (i.status === 'completed' || i.status === 'declined' || i.status === 'expired');
   return (
     <div className="intro-detail">
       <div className="page-head">
@@ -181,21 +180,41 @@ function IntroDetail({ intro: i }: { intro: IntroRequest }) {
       </div>
       <StatusTimeline intro={i} />
       <div className="section"><h3 className="micro">Your message</h3><p className="message">{i.message}</p></div>
-      <dl className="kv">
-        <dt>Karma</dt><dd><span className="price"><Icon name="zap" size={13} />{i.price}</span> {i.status === 'completed' ? 'paid' : open ? 'held' : 'refunded'}</dd>
-      </dl>
-      {i.status === 'pending' && (
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { if (await cancel(i.id)) toast(`Cancelled. ${i.price} karma refunded.`); }}>Cancel request</button>
+      {i.price > 0 && (
+        <dl className="kv">
+          <dt>Karma</dt><dd><span className="price"><Icon name="zap" size={13} />{i.price}</span> {i.status === 'completed' ? 'paid' : i.status === 'disputed' ? 'under review' : open ? 'held' : 'refunded'}</dd>
+        </dl>
       )}
-      {canDispute && !disputing && <button type="button" className="link small" onClick={() => setDisputing(true)}>Report a problem with this intro</button>}
-      {canDispute && disputing && (
-        <form className="stack" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={async (e) => { e.preventDefault(); if (await dispute(i.id, reason.trim())) { setDisputing(false); toast('Thanks. Pipeline staff will review it.'); } }}>
-          <div className="field"><label htmlFor={reasonId}>What went wrong?</label><textarea id={reasonId} className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-          <div className="actions"><button className="btn btn-secondary" disabled={busy || !reason.trim()}>Send to Pipeline</button><button type="button" className="btn btn-ghost" onClick={() => setDisputing(false)}>Cancel</button></div>
-        </form>
+      {i.status === 'pending' && (i.position?.hop ?? 1) === 1 && (
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { if (await cancel(i.id)) toast(i.price > 0 ? `Cancelled. ${i.price} karma refunded.` : 'Cancelled.'); }}>Cancel request</button>
       )}
+      {i.status === 'completed' && <DisputeForm intro={i} prompt="Report a problem with this intro" />}
       <ErrorLine text={err} />
     </div>
+  );
+}
+
+/**
+ * Disputes (contract v0.2): the requester may report a completed intro; an intermediary may report an
+ * expiry after the target had accepted. One per intro, within the dispute window; staff review it.
+ */
+function DisputeForm({ intro: i, prompt }: { intro: IntroRequest; prompt: string }) {
+  const api = useApi();
+  const { toast } = useAppData();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const reasonId = useId();
+  const [dispute, busy, err] = useMutation(api.introDispute);
+  const text = err?.code === 'duplicate_request' ? 'This intro has already been reported.'
+    : err?.code === 'invalid_state' ? 'It’s too late to report this one.'
+    : err?.code === 'forbidden' ? 'This one can’t be reported from your side.' : errorText(err);
+  if (!open) return <button type="button" className="link small" onClick={() => setOpen(true)}>{prompt}</button>;
+  return (
+    <form className="stack" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={async (e) => { e.preventDefault(); if (await dispute(i.id, reason.trim())) { setOpen(false); toast('Thanks. Pipeline staff will review it.'); } }}>
+      <div className="field"><label htmlFor={reasonId}>What went wrong?</label><textarea id={reasonId} className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+      <div className="actions"><button className="btn btn-secondary" disabled={busy || !reason.trim()}>Send to Pipeline</button><button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button></div>
+      <ErrorLine text={text} />
+    </form>
   );
 }
 

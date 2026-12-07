@@ -4,7 +4,7 @@ import { seedState, uid } from './local/state';
 import { RPC_NAMES } from './PipelineApi';
 import { ApiError } from './types';
 import { reconcile, balance, userAccountId, orgAccountId } from '../core/ledger';
-import { DEFAULT_ECONOMY } from '../core/config';
+import { DEFAULT_ECONOMY, introPrice } from '../core/config';
 
 const NOW = new Date('2026-12-07T15:00:00Z');
 
@@ -55,7 +55,7 @@ describe('privacy (D5)', () => {
     const t = setup();
     const target = uid('mira-castellanos');
     const outputs: unknown[] = [
-      await t.api.profileGet('priya-raman'), await t.api.peopleSearch('a'), await t.api.routesFind(target),
+      await t.api.profileGet('priya-raman'), await t.api.peopleSearch('an'), await t.api.routesFind(target),
       await t.api.introInbox(), await t.api.introSent(), await t.api.communityMembers('c-northgate', 100, 0),
     ];
     const keys = keysDeep(outputs);
@@ -77,12 +77,12 @@ describe('privacy (D5)', () => {
   it('what-if overrides apply only to the caller’s own edges and save nothing', async () => {
     const t = setup();
     const before = JSON.stringify(t.api.state.edges);
-    const a = await t.api.routesFind(uid('mira-castellanos'), { [uid('aiko-tanaka')]: 100, [uid('lucas-moreau')]: 0 });
+    const a = await t.api.routesFind(uid('mira-castellanos'), { [uid('aiko-tanaka')]: 100 });
     expect(a[0].people[0].id).toBe(uid('aiko-tanaka'));
     expect(JSON.stringify(t.api.state.edges)).toBe(before);
-    // lucas is not Jordan's edge: overriding it to 0 must not remove the routes that use Lena → Lucas
-    const plain = await t.api.routesFind(uid('mira-castellanos'), { [uid('lucas-moreau')]: 0 });
-    expect(plain.map((r) => r.id)).toEqual((await t.api.routesFind(uid('mira-castellanos'))).map((r) => r.id));
+    // Lucas is not Jordan's edge: overriding someone else's edge is refused (contract §6, v0.2)
+    expect(await code(t.api.routesFind(uid('mira-castellanos'), { [uid('lucas-moreau')]: 0 }))).toBe('forbidden');
+    expect(await code(t.api.routesFind(uid('mira-castellanos'), { [uid('aiko-tanaka')]: 50.5 }))).toBe('invalid_input');
   });
 
   it('balance is private: profile_get exposes lifetime karma only', async () => {
@@ -162,7 +162,7 @@ describe('consent (D4)', () => {
       expect(r.hops.length).toBe(r.intermediaries + 1);
       expect(['high', 'medium', 'low']).toContain(r.likelihood_band);
       expect(r.people.map((p) => p.id)).not.toContain(uid('jordan-lee'));
-      expect(r.price).toBe(DEFAULT_ECONOMY.intro_base_price + DEFAULT_ECONOMY.intro_price_per_intermediary * r.intermediaries);
+      expect(r.price).toBe(introPrice(r.intermediaries, DEFAULT_ECONOMY));
     }
   });
 });
@@ -241,7 +241,53 @@ describe('intro lifecycle', () => {
     expect(two.role).toBe('intermediary');
     expect(two.position).toEqual({ hop: 1, of: 2 });
     expect(two.next_person?.id).toBe(uid('samuel-adeyemi'));
-    expect(two.reasons.join(' ')).not.toMatch(/comfort/i);
+    // Only the viewer's own comfort, as words; never a number and never someone else's rating.
+    expect(two.reasons.join(' ')).not.toMatch(/\d/);
+  });
+
+  it('the requester sees who holds the request while open, and nobody once it is declined (v0.2)', async () => {
+    const t = setup();
+    const theo = (await t.api.introSent()).find((i) => i.id === 'intro-jordan-theo')!;
+    expect(theo.next_person?.id).toBe(uid('maya-johnson'));
+    expect(theo.position).toEqual({ hop: 2, of: 3 });
+    const victor = (await t.api.introSent()).find((i) => i.id === 'intro-jordan-victor')!;
+    expect(victor.status).toBe('declined');
+    expect(victor.next_person).toBeNull();
+    expect(victor.position).toBeNull();
+  });
+
+  it('a direct route is free, holds nothing and goes straight to the target (v0.2)', async () => {
+    const t = setup();
+    const target = uid('priya-raman');
+    const routes = await t.api.routesFind(target);
+    const direct = routes.find((r) => r.intermediaries === 0)!;
+    expect(direct.price).toBe(0);
+    const start = (await t.api.karmaSummary()).balance;
+    const intro = await t.api.introRequest(target, direct.id, 'Hi Priya, could we talk?', 'personal', null, 'direct-1');
+    expect(intro.next_person?.id).toBe(target);
+    expect((await t.api.karmaSummary()).balance).toBe(start);
+    const asPriya = createLocalApi({ state: t.api.state, currentUser: () => target, now: () => new Date('2026-12-07T16:00:00Z') });
+    expect((await asPriya.introInbox()).some((i) => i.id === intro.id)).toBe(true);
+  });
+
+  it('a route that only exists under a what-if is refused with consent_required until comfort is saved', async () => {
+    const t = setup();
+    const target = uid('mira-castellanos');
+    const priya = uid('priya-raman');
+    const rel = (await t.api.relationshipList()).find((r) => r.person.id === priya)!;
+    await t.api.relationshipSet(priya, 5, rel.closeness, rel.route_consent); // below the comfort floor: Priya routes vanish
+    expect((await t.api.routesFind(target)).some((r) => r.people[0]?.id === priya)).toBe(false);
+    const whatIf = (await t.api.routesFind(target, { [priya]: 90 })).find((r) => r.people[0]?.id === priya)!;
+    expect(await code(t.api.introRequest(target, whatIf.id, 'Hi', 'personal', null, 'w1'))).toBe('consent_required');
+    await t.api.relationshipSet(priya, 90, rel.closeness, rel.route_consent);
+    expect((await t.api.introRequest(target, whatIf.id, 'Hi', 'personal', null, 'w2')).status).toBe('pending');
+  });
+
+  it('intro errors: non-participant not_found, participant who cannot act forbidden, wrong state invalid_state', async () => {
+    const t = setup();
+    expect(await code(t.api.introForward('intro-past-5', null))).toBe('not_found'); // Jordan is not on this one
+    expect(await code(t.api.introForward('intro-jordan-theo', null))).toBe('forbidden'); // requester cannot forward
+    expect(await code(t.api.introForward('intro-jordan-victor', null))).toBe('invalid_state');
   });
 
   it('the requester can cancel before any forward, and gets a refund; not after', async () => {
@@ -258,7 +304,7 @@ describe('intro lifecycle', () => {
     const t = setup();
     const start = (await t.api.karmaSummary()).balance;
     const { intro } = await sendToMira(t);
-    t.advance(DEFAULT_ECONOMY.intro_expiry_days + 1);
+    t.advance(DEFAULT_ECONOMY.expiry_hours.per_hop / 24 + 1);
     const sent = (await t.api.introSent()).find((i) => i.id === intro.id)!;
     expect(sent.status).toBe('expired');
     expect((await t.api.karmaSummary()).balance).toBe(start);
@@ -320,7 +366,10 @@ describe('profiles and communities', () => {
     expect((await t.api.communityJoin('c-founders')).my_status).toBe('pending'); // request
     expect(await code(t.api.communityJoin('c-northgate'))).toBe('not_found'); // other org's community is invisible
     expect((await t.api.profileMe()).onboarding_complete).toBe(true);
-    expect(await code(t.api.profileUpsert('jordan-lee', 'X', null, 'community'))).toBe('invalid_input'); // handle taken
+    const taken = await t.api.profileUpsert('jordan-lee', 'X', null, 'community').catch((e: unknown) => e);
+    expect(taken).toBeInstanceOf(ApiError);
+    expect((taken as ApiError).code).toBe('duplicate_request');
+    expect((taken as ApiError).detail).toBe('handle_taken');
     expect(await code(t.api.profileUpsert('NO SPACES', 'X', null, 'community'))).toBe('invalid_input');
   });
 
