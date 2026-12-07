@@ -5,12 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5190",
+    "dev:preview": "VITE_BACKEND=sql-preview vite --port 5190",
+    "dev:local": "VITE_BACKEND=local vite --port 5190",
     "build": "tsc --noEmit && vite build",
+    "build:preview": "tsc --noEmit && VITE_BACKEND=sql-preview VITE_ALLOW_SYNTHETIC=1 vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:sql": "vitest run src/api/pglite",
     "preview": "vite preview --port 5191"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@fontsource-variable/inter": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^0.468.0",

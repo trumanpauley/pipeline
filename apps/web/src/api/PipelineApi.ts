@@ -9,8 +9,12 @@ import type {
  * the `p_` prefix is dropped. Every method rejects with `ApiError` carrying the contract's error code.
  */
 export interface PipelineApi {
-  /** Which implementation this is. The UI shows a persistent notice for `local`. */
-  readonly kind: 'local' | 'supabase';
+  /**
+   * Which implementation this is: `supabase` (production), `sql-preview` (the real SQL in PGlite,
+   * synthetic data) or `local` (the in-memory TypeScript backend, synthetic data). Prefer
+   * `Backend.synthetic` in the UI to decide whether to show the synthetic-data notice.
+   */
+  readonly kind: 'local' | 'sql-preview' | 'supabase';
 
   // Profiles and auth
   publicConfig(): Promise<PublicConfig>;
