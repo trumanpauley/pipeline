@@ -35,6 +35,8 @@ Evidence labels:
 |---|---|---|---|---|---|---|---|
 | Landing | `landing/` | **Live** | pipeline-networking.com **[V-repo]** | Root Dir `landing` **[A]** | Pipeline Experiment **[V-repo]** | none (publishable key) | Yes: waitlist emails, group requests (stored in Pipeline Experiment) |
 | Experiment | `experiment/` | **Live research. Protect.** | experiments.pipeline-networking.com **[O]**, plus its `*.vercel.app` production URL | Root Dir `experiment`, build `scripts/vercel-build.sh` **[V-repo]** | Pipeline Experiment **[O]** | anonymous sign-in, email OTP, optional phone; admins via email allowlist plus password | **Yes**: about 160 participants, relationships, referral tree, survey answers |
+| `pipeline-experiment-dev` (Vercel project, named by ChatGPT's review) | probably `experiment/` **[A]** (only mention: `landing/CHALLENGE.md`) | Unknown: dev/test copy of the experiment | its own `*.vercel.app` **[A]** | Not in the repo | **Unknown: if it runs the real app, it uses Pipeline Experiment** (the only project) | as experiment | **Possibly** | 
+| **Pipeline V1 (`apps/web`)** | `apps/web/` | **Local only; no Vercel project yet** | none | Root Dir `apps/web` (planned, `docs/V1_DEPLOYMENT.md`) | none yet; Pipeline V1 Staging planned | Google + email OTP (planned) | No |
 | Investor demo | `demo/` | **Live demo** | demo.pipeline-networking.com **[V-repo, O]** | Vercel, Root Dir `demo` **[O, V-repo]** | **none**. No persistent user database **[O, V-repo]** | none | No (synthetic, in-browser) |
 | Events | `events/` | **No database exists** **[O]**. Code is complete and tested. Treat it as **not in production use**. | none in the repo **[V-repo]** | **[?]** whether a Vercel project exists | none (would need its own project) | email OTP (designed) | **No** **[O + inference]** |
 | Beta 1.1 | repo root | **Legacy local prototype, no real personal data** **[O]** | none | **[?]** A root-directory Vercel project may exist from Oct 2026 (commit 6a14a67) | none of its own **[O]** | email + password (designed) | **No** **[O]** |
@@ -81,6 +83,8 @@ Evidence labels:
 ---
 
 ## Remaining manual checks (owner, read-only)
+
+- **`pipeline-experiment-dev`:** the 7 checks in `docs/V1_DEPLOYMENT.md` → "pipeline-experiment-dev".
 
 ### Supabase: Pipeline Experiment
 1. **Fingerprint query** (`docs/SECURITY_REVIEW.md` §2.1). It shows whether Beta 1.1 or events objects exist in this project. Expected result: `has_experiment_A = true`, `has_landing_A = true`, `has_events_B = false`, `has_beta11_C = false`.
