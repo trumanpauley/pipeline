@@ -6,9 +6,16 @@ role and see **multiple introduction routes** through existing relationships and
 shared communities. The routes are ranked by relationship strength, trust, comfort and karma.
 
 **Read first, every session:**
-1. `PROJECT_STATUS.md`: current state, priorities, open questions.
+1. `PROJECT_STATUS.md`: current state, priorities, open questions, owner decisions.
 2. `ARCHITECTURE.md`: system design, schemas, algorithms.
 3. `DESIGN.md`: **mandatory before any frontend change.**
+
+Supporting docs in `docs/`:
+- `INFRASTRUCTURE.md`: which app uses which Vercel and Supabase project; verified vs assumed.
+- `SECURITY_REVIEW.md`: RLS/auth review and the owner's dashboard checklist.
+- `SECURITY_HEADERS.md`: headers, report-only CSP, and how to test previews.
+- `COMMERCIAL_ARCHITECTURE.md`: the proposed commercial app, schema, routing and karma design (needs approval before building).
+- `REPO_RESTRUCTURE.md`: the proposed workspace layout, migration plan and recovery tags.
 
 ## Product principles (do not violate)
 - Search-first. **Never** add a LinkedIn-style social feed, follower counts, likes or popularity metrics.
@@ -39,7 +46,7 @@ There is no root `package.json`; run commands inside each app.
 ```bash
 # demo (synthetic)
 cd demo && npm ci && npm run dev          # :5180
-cd demo && npm run build                  # tsc --noEmit + vite build
+cd demo && npm test && npm run build      # vitest; tsc --noEmit + vite build
 
 # experiment
 cd experiment && npm ci
@@ -47,7 +54,9 @@ npm run typecheck && npm run build
 npm run test:abc-v2 && npm run test:karma-ack && npm run test:pipeline-challenge   # PGlite, offline
 npm run test:e2e && npm run test:mobile   # local Postgres + mock Supabase + Chromium
 npm run demo                              # offline demo backend (VITE_DEMO_LOCAL)
+npm run test:fresh-install                # setup.sql loads cleanly; RLS/grant invariants
 sh scripts/build-setup-sql.sh             # regenerate supabase/setup.sql from migrations
+sh scripts/build-setup-sql.sh --check     # CI: fail if setup.sql is stale
 
 # events
 cd events && npm ci && npm test && npm run typecheck
@@ -68,7 +77,7 @@ In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwrig
 - New UI follows DESIGN.md tokens. Before large UI work, run `/impeccable critique` or `/web-design-guidelines` on the target.
 
 ## Testing requirements
-- Every change runs the affected app's typecheck, build and test suites before commit.
+- Every change runs the affected app's typecheck, build and test suites before commit. GitHub CI (`.github/workflows/ci.yml`) runs them all on every push and PR; keep it green.
 - Database changes need tests: PGlite (experiment style) or the local-Postgres harness (events style). Include RLS denial tests and, for anything touching karma or invitations, concurrency tests.
 - Frontend changes: check the rendered result at **390×844, 820×1180 and 1440×900** with Playwright (`webapp-testing` skill patterns in Node).
 - Critical untested areas to cover first:
@@ -76,6 +85,24 @@ In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwrig
   - experiment fresh install from `setup.sql`;
   - erasure completeness.
 - Never claim something was tested if it wasn't run. Say what was verified and what is assumed.
+
+## Owner decisions (2026-12-07)
+- Keep the stack (React/TS, Supabase, Vercel).
+- The commercial product uses a **new** Supabase project. Experiment data stays isolated, and participants are **never auto-migrated**.
+- Route finding, authorization, relationships, karma and intros run **server-side**. The frontend only visualises and interacts.
+- One app serves students, enterprises and individuals. Differences come from permissions, communities and features.
+- Planned domains: pipeline-networking.com (product, with `/app`, `/login`, `/signup`, `/enterprise`, `/universities`); experiments.* preserved; demo.* for demos. **No domain or deployment changes until approved.**
+- **Karma:**
+  - It informs routing but never overrides strength, trust or comfort.
+  - No expiration.
+  - Lifetime is public; the balance is private.
+  - Refunds happen on non-completion.
+  - Prices, rewards, money conversion, revenue share, routing weights and community incentives are **configurable, never hardcoded**.
+- **Not yet approved:**
+  - deleting the 31 merged branches;
+  - retiring Beta 1.1 (it may hold real users);
+  - restructuring folders or Vercel Root Directories;
+  - creating any Supabase or Vercel resources.
 
 ## Git and branches
 - Work only on the assigned feature branch (currently `claude/intelligent-feynman-pign49`). Never push to `main`.
@@ -89,7 +116,10 @@ In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwrig
 - `experiment/` holds **real personal data**. Never copy, export, print or commit participant data. Use synthetic fixtures only.
 - Only publishable/anon keys may appear in browser code. **Never** commit or paste service-role / `sb_secret_` keys or `.env` values. Reuse the secret-key guard from `events/src/lib/supabase.ts`.
 - All new tables: RLS on, deny by default. Writes go through SECURITY DEFINER RPCs with `set search_path = ''`, explicit `revoke`/`grant`, and caller checks.
-- Never run `events/supabase/migrations/0001_pipeline_events.sql` against the experiment/landing project. Its global `revoke execute` breaks every RPC there.
+- `events/supabase/migrations/0001_pipeline_events.sql` belongs only in the dedicated events project.
+  - It now aborts if it detects experiment/landing tables, and it revokes only its own functions.
+  - Still, never run it elsewhere.
+  - New migrations must also scope every `revoke`/`grant` to the functions they create; never use `on all functions in schema`.
 - Don't re-run experiment migration 023 in production: it resets the leaderboard allowlist.
 - Anonymous endpoints need rate limits that fail closed, or captcha (Turnstile is already supported).
 - If more access is needed (Supabase, Vercel, another repo), ask the owner and state exactly what and why. Prefer read-only.
