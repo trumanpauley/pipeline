@@ -62,7 +62,7 @@ Dark-first. A light theme is P3 and needs the same tokens.
 | `--warm` | `#e8c37a` | Pending, attention. |
 | `--danger` | `#ff8a80` | Errors, destructive actions. |
 
-Landing uses `--faint #5b6378` for fine print. **Retire it**: it measures 3.36:1 and fails AA. Use `--text-3`.
+Landing's `--faint` was `#5b6378` (3.36:1). It is now `#7a8399` (5.3:1, fixed 2026-12-07). Merge it into `--text-3` when the shared tokens land.
 
 ### Rules
 - **Contrast.** Body text must reach 4.5:1 and large text (≥ 18.66px bold or 24px) 3:1 against the surface it actually sits on, not just against `--bg`. Disabled controls still need 3:1 for their label.
@@ -239,11 +239,11 @@ The map stays visible while you compare routes. The current demo puts the graph 
 | demo | Alternate routes are enterprise-only and hidden below the fold; university mode has none. | P1 |
 | demo | Rainbow gradient Pipeline cards; "N new" badges; card-heavy home. | P2 |
 | demo | Desktop search leaves the right column empty; the graph is boxed in a card. | P2 |
-| demo | `Sheet` has no focus management; `--text-3` contrast; touch targets under 44px. | P2 |
-| demo | Inter is not loaded; 11 ad-hoc font sizes; no spacing tokens. | P3 |
+| demo | ~~`Sheet` focus management; `--text-3` contrast; touch targets~~ **fixed 2026-12-07**. Still open: focus trapping in IntroMoment, KarmaEarned and the search overlay; 18px graph-label targets. | P2 |
+| demo | ~~Inter not loaded~~ **fixed** (self-hosted variable font). Still open: 11 ad-hoc font sizes, no spacing tokens. | P3 |
 | experiment | Off-brand palette (`#0b0b0c`, `#8ab4ff`, green completion glow); plain-text header. | P2 |
-| experiment | Circular slider ring shows full at low values. | P1 (it collects research data) |
-| landing | `--faint` contrast; scroll-reveal hides content; decorative canvas loop. | P2 |
+| experiment | ~~Slider ring painted full on keyboard focus~~ **fixed 2026-12-07** (same fix in the demo dial). Open decision: the pre-touch readout says "0% · Not well". | owner decision |
+| landing | ~~`--faint` contrast~~ **fixed** (#7a8399, 5.3:1). Still open: scroll-reveal hides content; decorative canvas loop. | P2 |
 | events | Green palette, no logo. | P3 |
 | Beta 1.1 | Lime palette, dashboard layout. Retire rather than fix. | — |
 

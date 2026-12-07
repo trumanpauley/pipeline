@@ -1,263 +1,217 @@
 # Pipeline — Project Status
 
-**Last updated:** 2026-12-07 · **Milestone:** Phase 1 technical assessment complete. Awaiting owner review.
-**Working branch:** `claude/intelligent-feynman-pign49` (based on `main` @ 278f460).
+**Last updated:** 2026-12-07 · **Milestone 2:** security investigation + low-risk foundations complete.
+**Working branch:** `claude/intelligent-feynman-pign49` (from `main` @ 278f460). **Not merged; no PR yet.**
+Nothing on this branch is live: merging to `main` deploys every Vercel project, which needs owner approval.
 
-Update this file after every major milestone (see CLAUDE.md). Keep "Current
-priorities" and "Pending questions" truthful. Future sessions start here.
-
-Legend: **[V]** verified in code or by running it · **[A]** assumption (no access to
-the live sites, Supabase dashboard or Vercel).
+Update this file after every major milestone. Future sessions start here.
+Legend: **[V]** verified in code, tests or a browser · **[A]** assumption (no access to the live sites, Supabase or Vercel).
 
 ---
 
 ## 1. What exists today
 
-| Surface | State | Real data? | Tests |
+| Surface | State | Real data? | Tests (all pass on this branch) |
 |---|---|---|---|
-| `landing/` (pipeline-networking.com) | Live *[A]*. Waitlist, Pipeline Challenge leaderboard, group-request dialog. | Yes: waitlist emails, group requests | 1 script, 13 checks, pass [V] |
-| `demo/` (demo.pipeline-networking.com) | Live *[A]*. The most complete expression of the product: search, routes, comfort, karma, intros, University and Enterprise modes, guided tour. | **No.** Synthetic by design. | Typecheck and build only. **No tests.** [V] |
-| `experiment/` (experiments.pipeline-networking.com) | Live *[A]*. Referral experiment: ~160 participants, 12 communities, 9 generations. Admin console. | **Yes: personal data, relationships, referral tree** | typecheck, abc-v2 (77), karma-ack (58), pipeline-challenge (41), e2e (545), mobile: **all pass** [V] |
-| `events/` | Built, deployment unknown *[A]*. Invite-only RSVP with two-invite referral chains. | Unknown | 8 unit + 14 DB suites incl. concurrency, **all pass** [V] |
-| Root Beta 1.1 (`index.html`, `app.js`) | Legacy prototype; no deploy config in repo. Probably retired *[A]*. | Possibly (Supabase profiles) *[A]* | Manual checklist only |
+| `landing/` (pipeline-networking.com) | Live *[A]* | Yes: waitlist emails, group requests | 13 checks |
+| `demo/` (demo.pipeline-networking.com) | Live *[A]*; investor-facing | No (synthetic by design) | **35 vitest tests (new)**, typecheck, build |
+| `experiment/` (experiments.pipeline-networking.com) | Live research *[A]* | **Yes**: ~160 participants, relationships, referral tree | typecheck, fresh-install 22 (**new**), abc-v2 77, karma-ack 58, pipeline-challenge 41, e2e 546, mobile |
+| `events/` | **Unknown whether deployed.** Treat it as possibly live. | Unknown | 8 unit tests; DB suite incl. privilege snapshot and wrong-project guard (**new**), races |
+| Root Beta 1.1 | **Unknown. May hold real users. Do not retire** (owner, 2026-12-07) | Possibly | manual only |
 
-**Not yet built (production product):**
-- real accounts in the product itself;
-- a real relationship graph and server-side routing;
-- a karma ledger;
-- the intro request workflow with real notifications and refunds;
-- community management;
-- an enterprise tenant model;
-- a privacy settings UI.
+The commercial product is not built yet. Its design is proposed in `docs/COMMERCIAL_ARCHITECTURE.md`.
 
-Everything in `demo/` that touches these is simulated.
+**Demo, intentionally simulated (KEEP):** demo badge, outcome buttons, membership switch,
+FundingInspector, tour, Reset, HelpSheet auto-confirm, University/Enterprise toggle, synthetic data.
 
-### Demo: intentionally simulated (KEEP)
-- the "Demo · fictional data" badge;
-- the Completed / Declined / Expired outcome buttons;
-- the membership switch and FundingInspector presenter view;
-- the guided tour;
-- Reset demo;
-- HelpSheet auto-confirm;
-- the University/Enterprise toggle;
-- synthetic people, ties and ledger.
-
-These are pitch tools and must not be removed for using synthetic data.
-
-### Demo: hardcoded logic production must replace
-- `simulatedComfort` (comfort.ts:50);
-- the tie arrays `UNI_TIES` and `ENT_TIES`;
-- the scripted enterprise routes `ENT_ROUTES` / `SCRIPTED_TARGET`;
-- the seeded ledger `INTRO_TARGETS` / `BASE_PIPELINE_KARMA`;
-- the `institutionOf` heuristic;
-- hardcoded prices and allocations (economy.ts);
+**Demo, hardcoded logic to replace in production:**
+- `simulatedComfort`;
+- `UNI_TIES` / `ENT_TIES`;
+- `ENT_ROUTES` / `SCRIPTED_TARGET`;
+- the seeded ledger;
+- `institutionOf`;
+- the economy constants;
 - `TOUR_TARGET`;
-- the abbreviation map;
-- "Harvard" and "his team" strings.
+- the "Harvard" strings.
 
 ---
 
-## 2. Repository and branch map
+## 2. Repository, branches, infrastructure
 
-Single repo: `trumanpauley/pipeline`. 112 commits on `main` (Sep 30 – Dec 5 2026). 35 remote branches.
+- Full inventory, with verified and assumed labels and the owner's checklist: **`docs/INFRASTRUCTURE.md`**.
+- **Verified:** landing uses the **same Supabase project as the experiment** ("pipeline-experiment", ref `pkvc…`, commit da775ba).
+- **Unknown:** the events and Beta 1.1 projects, and whether those apps are deployed.
 
-**Branches whose work is not in `main`:**
+**Branches not in `main`:**
+- `feature/group-competition`: migration 022. Valuable, but it needs renumbering to 026, a rebase and a fresh-install test.
+- `feature/dunster-broadcast`: superseded.
+- `design-lab`: concepts and the original history.
 
-| Branch | What | Recommendation |
-|---|---|---|
-| `feature/group-competition` (3 commits, 11-29) | Migration **022** plus a group leaderboard A/B test, admin tab, CSV export, 129 checks. Never applied to a DB. | **Valuable, but do not merge as-is.** On a fresh install, 024 overwrites 022's `open_invitation` hook. Renumber to 026, rebase, regenerate setup.sql, add a fresh-install test. [V] |
-| `feature/dunster-broadcast` (2 commits, 11-30) | Early broadcast-link work. | Superseded by PR #36 (migration 024) on main. Check the "hold loading screen until first ABC question" commit, then archive. [V] |
-| `design-lab` (orphan history) | Three Oct–Nov interface concepts plus the original Beta history. | Archive as a tag (`archive/design-lab`). Concept C became `demo/`. [V] |
-
-**Squash-merged and safe to delete (patch-equivalent on main, [V] via `git cherry`):**
+There are 31 squash-merged branches, each patch-equivalent to a commit on `main` ([V] `git cherry`). **Do not delete them** (owner, 2026-12-07):
 abc-v2, broadcast-links, broadcast-sender-name, claude/arc-on-invite, claude/demo-comfort,
-claude/demo-hide-range, claude/demo-karma-economy, claude/demo-karma-ledger,
-claude/demo-pitch-karma, claude/dreamy-shannon-3qzgco, claude/logo-i-arc,
-claude/pipeline-demo, claude/pipeline-events-mvp-3xlykk, claude/pipeline-first-root,
-feature/animation-hold, feature/demo-lifetime-karma, feature/enterprise-comfort-reroute,
-feature/enterprise-demo, feature/enterprise-demo-v2, feature/hide-participant-counts,
-feature/invite-redesign, feature/karma-acknowledgment, feature/karma-bolt-symbol,
-feature/karma-earned-card, feature/karma-in-profile-header,
+claude/demo-hide-range, claude/demo-karma-economy, claude/demo-karma-ledger, claude/demo-pitch-karma,
+claude/dreamy-shannon-3qzgco, claude/logo-i-arc, claude/pipeline-demo, claude/pipeline-events-mvp-3xlykk,
+claude/pipeline-first-root, feature/animation-hold, feature/demo-lifetime-karma,
+feature/enterprise-comfort-reroute, feature/enterprise-demo, feature/enterprise-demo-v2,
+feature/hide-participant-counts, feature/invite-redesign, feature/karma-acknowledgment,
+feature/karma-bolt-symbol, feature/karma-earned-card, feature/karma-in-profile-header,
 feature/logo-scroll-group-requests, feature/pipeline-challenge, fix/enterprise-route-scroll,
-landing-redesign, launch-page, launch-updates.
+landing-redesign, launch-page, launch-updates. The recovery tags to create first are proposed in `docs/REPO_RESTRUCTURE.md` §3.
 
-Deleting them needs owner approval.
-
-**Deployments** (from READMEs; Vercel not visible):
-
-| Vercel project root | Domain |
-|---|---|
-| `landing` | pipeline-networking.com |
-| `demo` | demo.pipeline-networking.com |
-| `experiment` | experiments.pipeline-networking.com |
-| `events` | unknown |
-| root | unknown |
-
-**Supabase:**
-- landing and experiment share one project *[A, strongly implied]*;
-- events is separate *[A, per docs]*;
-- the Beta 1.1 project is unknown.
+**Agent worktrees:** `.claude/worktrees/` is now gitignored. Agents use it for isolated work. It can be deleted locally at any time.
 
 ---
 
 ## 3. Completed tasks
 
-- 2026-12-07: Full technical assessment of all five apps, with parallel audits and every local test suite run.
-- 2026-12-07: Installed 8 reviewed project-level skills in `.claude/skills/` (see `.claude/skills/README.md`).
-- 2026-12-07: Created CLAUDE.md, DESIGN.md, ARCHITECTURE.md and PROJECT_STATUS.md.
+| Date | Task | Evidence |
+|---|---|---|
+| 12-07 | Phase 1 technical assessment; CLAUDE.md, DESIGN.md, ARCHITECTURE.md | milestone 1 |
+| 12-07 | 8 reviewed project skills in `.claude/skills/` | `.claude/skills/README.md` |
+| 12-07 | **Diff audit.** Of the 36,009 added lines, 34,000+ are verbatim vendored skill files (impeccable 21.6k, of which `live-browser.js` is 13.9k; vercel-react-best-practices 8.1k). No secrets, no node_modules, no lockfiles, no binaries. No app code was touched in milestone 1. | §8 |
+| 12-07 | **Supabase security review** and step-by-step dashboard checklist, with read-only count-only SQL | `docs/SECURITY_REVIEW.md` |
+| 12-07 | **Infrastructure inventory** | `docs/INFRASTRUCTURE.md` |
+| 12-07 | **Events migration made safe**: transactional, aborts in the wrong project, revokes only its own 21 functions. Grants are byte-identical to before (snapshot diff). | `events/supabase/tests/*` |
+| 12-07 | **setup.sql regenerated** (adds 023–025). The generator gained `--check`, and fixes a bug where 024's own `commit` ended the outer transaction early. Documented as fresh-projects-only. | `experiment/scripts/build-setup-sql.sh` |
+| 12-07 | **Fresh-install test**: RLS on all 19 tables, pinned search_path, an exact anon allowlist of 9 RPCs, migrations ≡ setup.sql | `experiment/test/fresh-install.mjs` |
+| 12-07 | **Experiment slider fixed.** The real cause was a keyboard/screen-reader focus style that painted the whole ring, so 6% read as 100%. Stored values, wording and events are unchanged. | commit 604a4a1 |
+| 12-07 | **Demo comfort dial**: the same focus bug, fixed | commit 3f4348e |
+| 12-07 | **Demo copy bug fixed** ("connect me through Richard" → "introducing me to Richard"; "their team"; no more "interested in undefined") | `introDraft.test.ts` |
+| 12-07 | **Demo enterprise completion** no longer shows the allocation dropping twice (display only) | commit fb40f8a |
+| 12-07 | **Demo accessibility**: Sheet focus trap, Esc and focus return; `--text-3` AA; 44px touch targets; one-line priced CTA; floating chrome no longer covers cards; Inter actually loaded (variable font, 48 kB) | before/after screenshots |
+| 12-07 | **Landing `--faint` contrast** 3.36 → 5.3:1 | commit 90b7648 |
+| 12-07 | **Security headers** on all apps. HSTS, nosniff and permissions are enforced. CSP is **report-only**. 0 CSP reports in local browser tests. | `docs/SECURITY_HEADERS.md` |
+| 12-07 | **GitHub CI** for all five test areas | `.github/workflows/ci.yml` |
+| 12-07 | **Proposals:** commercial architecture and schema; repo restructure and recovery points; reusable functionality | `docs/COMMERCIAL_ARCHITECTURE.md`, `docs/REPO_RESTRUCTURE.md` |
 
 ---
 
-## 4. Prioritized findings
+## 4. Findings
 
-### P0: critical security or functionality issues
-No confirmed P0 was found. No secrets were committed in any branch or history [V]. Every experiment table has RLS and all 30 admin RPCs refuse non-admins [V].
+### P0 candidates. Each is resolved by an owner dashboard check (`docs/SECURITY_REVIEW.md` §2)
 
-These need **owner verification** because they could be P0 depending on live configuration:
+| # | Finding | Status |
+|---|---|---|
+| 1 | **Experiment `is_admin()` ignores email confirmation** (`experiment/supabase/migrations/001_experiment_schema.sql:137`). Reproduced in PGlite: an unconfirmed account on an admin email ran admin RPCs. Live **only if** "Confirm email" is OFF in project A, or an admin email has no confirmed account. | [V] code; **owner check §2.2 #1 and the §2.4 admin query**. Hardening migration proposed (needs approval). |
+| 2 | Redirect URL wildcards (e.g. `*.vercel.app`) together with the experiment's implicit flow could let an attacker steal sessions through genuine magic-link emails. | Owner check §2.2 #7 |
+| 3 | **Beta 1.1 `public_profiles` is readable by anonymous visitors.** `is_public` defaults to true and there is no UI to turn it off. Exposes name, school, major, year, location and bio. | [V] code; live only if Beta has real users → **§2.4 count query** |
+| 4 | **Events host takeover** if "Confirm email" is OFF or password signup lets someone pre-register a host email. | Owner check |
+| 5 | The production leaderboard allowlist and migration 025 state; never re-run 023 or setup.sql in production. | **§2.4 query** |
 
-| # | Item | Why it matters | Status |
-|---|---|---|---|
-| P0-? 1 | Confirm **Supabase Auth settings** in the experiment/landing and events projects: "Confirm email" ON, password signup OFF if unused. | `is_admin()` matches by email without checking `email_confirmed_at`. Events hosts are matched by email before they sign in. If unconfirmed signups were allowed, someone could claim an admin or host email. | [A], dashboard check |
-| P0-? 2 | Confirm the deployed `pipeline_challenge_leaderboard` allowlist, and that **no one re-runs migration 023 or setup.sql** in production. | The repo copy has an empty allowlist. Re-running it silently unpublishes every community. `setup.sql` is stale and lacks 023–025. | [V] code, [A] prod |
-| P0-? 3 | Confirm **migration 025** (group requests) is applied in production. | Landing's "Submit a new group" calls it. If it isn't applied, every submission fails. | [A] |
-| P0-? 4 | Confirm Beta 1.1's Supabase project. If it still has real users, `public_profiles` is readable by **anonymous** visitors (`is_public` defaults to true). | User enumeration. | [V] code, [A] whether live |
+### P1 (remaining)
+1. **Approve the commercial architecture** (`docs/COMMERCIAL_ARCHITECTURE.md`), then build the ledger, intro and routing RPCs locally with tests.
+2. **Experiment hardening migration (026)**, needs approval:
+   - `is_admin()` checks `email_confirmed_at`;
+   - rate limits fail closed and trust only the platform IP header;
+   - indexes on unindexed foreign keys.
+   - Coordinate the number with `feature/group-competition` (022).
+3. **Alternate routes in University mode** and a promoted route panel (DESIGN.md §5–6).
+4. **Brand unification** via `packages/brand` tokens.
+5. **Enforce the CSP** per app after a clean preview.
+6. **Beta 1.1 decision** once the counts query is answered.
 
-### P1: high-priority architecture and product
-1. **Write down the production architecture and get it approved** (ARCHITECTURE.md §10): a new Supabase project for the product, a clean baseline schema, and server-side routing. Keep the experiment's real data isolated.
-2. **Karma ledger.** Double-entry, append-only, with idempotent hold → pay or refund, and overdraft constraints. The demo model is not double-entry: 18 seeded people have negative raw balances hidden by `max(0)`, and `earn()` skips balance checks [V]. The experiment has no ledger, and its karma calculations disagree between client and server [V].
-3. **Server-side routing.** Bidirectional bounded search plus k-diverse alternates. Private comfort never reaches clients. The demo enumerates 2-hop paths, then 3-hop, and nothing beyond, all client-side [V].
-4. **Alternate routes in University mode** too, and promoted visually. This is the core "Maps" promise [V].
-5. **Fix the experiment's stale `setup.sql`**: regenerate it to include 023–025 [V].
-6. **Events migration hazard.** A global `revoke execute … from anon, authenticated` would break the experiment project if run there by mistake. Scope it to `event_*` functions [V].
-7. **CI.** GitHub Actions for typecheck, the existing suites, and a Playwright smoke test. There is no CI today [V].
-8. **Brand unification.** Shared tokens and assets package. There are currently three palettes (landing/demo navy-periwinkle, experiment neutral `#0b0b0c`/`#8ab4ff`, events green) plus Beta lime [V].
-9. **Experiment circular slider** paints the full ring at low values. It collects research data, so a misleading visual may bias answers [V, screenshot].
-10. **Retire the root Beta 1.1 app.** Salvage the resume parser, the RLS patterns and the group seed first.
-
-### P2: design, usability and hardening
-- **Demo**
-  - Alternate-route rows misaligned and text-link-gated.
-  - Rainbow gradient cards and badges.
-  - The desktop right column wasted and the graph boxed.
-  - The tour toast and demo pill overlap content on mobile.
-  - Nested scrolling and a two-line primary button.
-  - `Sheet` has no focus trap or restore.
-  - `--text-3` contrast 3.95:1.
-  - Touch targets 18–34px.
-  - 104 `ENTERPRISE` ternaries (move them into per-mode config objects).
-  - `IntroMoment` shows a false second −price in enterprise completion.
-  - Unknown comfort still routes at 5/100.
-  - No "no route found" state beyond 3 hops.
-  - Lifetime karma used in enterprise ranking risks a rich-get-richer loop.
-- **Demo copy bug** (IntroSheet.tsx:17-18): on a one-intermediary route the draft says "connect me through Richard" (the target), and it hardcodes "his team" [V].
+### P2
 - **Experiment**
-  - "Opened link" karma can be farmed from another browser (leaderboard integrity).
-  - `delete_my_data` leaves the inviter's name in invitees' `abc_v2_responses` (erasure gap).
-  - Rate limiting trusts `x-forwarded-for` and fails open on a null IP.
-  - The anonymous leaderboard does full scans with no cache.
-  - Missing foreign-key indexes: `classifications.rater_id`, `invitations.accepted_by`, `classification_events.participant_id` / `invitation_id`, `feedback.participant_id`, `abc_*.invitation_id`, `abc_v2.intermediary_participant_id`, `relationship_ratings.ratee_id`.
-  - Completion screen off-brand; typewriter delay; 420px desktop column.
-  - No code splitting (the admin UI is shipped to participants; 591 kB chunk).
-- **Landing**
-  - `submit_group_request` has a global cap of 60 per hour, so anyone can block it (needs a per-IP limit or captcha).
-  - No privacy-policy link next to email collection.
-  - `--faint` contrast 3.36:1.
-  - Scroll-reveal hides content.
-- **Events.** Host takeover is possible if email confirmation is off. Document it as a hard requirement.
-- **Security headers.** No CSP or HSTS anywhere; experiment has no headers at all.
-- **CDN scripts without SRI** in Beta 1.1 (moot if it is retired).
+  - Karma "opened link" farming.
+  - The erasure gap (inviter name left in `abc_v2_responses`).
+  - Anonymous leaderboard full scans.
+  - No code splitting (591 kB).
+  - Completion screen off-brand; typewriter delay.
+  - `submit_group_request` global cap is blockable.
+- **Experiment slider initial state:** before any touch, it reads "0% · Not well" and screen readers announce it, although no value is chosen. The ring and Continue are correctly empty and disabled. Changing this alters the research instrument's wording, so it is **an owner and research decision**.
+- **Security (verified):** 155 of 156 experiment SECURITY DEFINER functions use `search_path=public` rather than `''`. That is safe only if `anon` and `authenticated` cannot CREATE in schema `public`; the owner should check this (SECURITY_REVIEW §2.5).
+- **Demo**
+  - Desktop three-region layout.
+  - Gradient Pipeline cards and "N new" badges.
+  - Strength dots in AltRoutes.
+  - Other overlays (IntroMoment, KarmaEarned, search) lack focus trapping.
+  - Graph node labels are 18px touch targets.
+  - At 1440×900 the tour offer overlaps the second card row until you scroll.
+  - Use real arc length in ComfortDial (`pathLength` on `<circle>` is unreliable in some browsers; the experiment already switched).
+  - Unknown comfort still routes at 5/100.
+  - No "no route" state beyond 3 hops.
+- **Landing:** no privacy-policy link next to email collection; scroll-reveal hides content.
 
-### P3: longer term
-- npm workspaces monorepo with `packages/{brand,ui,supabase,core}`; align React/Vite versions (events uses React 19 / Vite 7, the others React 18 / Vite 5).
-- Collapse the experiment's 52-layer `px_*_vNN` migration onion into a documented baseline when the experiment is archived.
-- Self-host Inter; normalise the type scale; spacing tokens.
-- `invitation_events` retention policy; pagination of the admin tree and export.
-- `npm audit`: dev-only vite/esbuild/ws advisories; upgrade `@vercel/og` (satori advisory).
-- Light theme; native app shell (PWA first).
-- robots.txt, sitemap and JSON-LD on landing.
-- Events: private details visible to declined guests; 513 kB bundle; no logo.
+### P3
+- npm workspaces and shared packages; align React/Vite versions.
+- Collapse the experiment's migration onion when the experiment is archived.
+- Type-scale and spacing tokens.
+- `invitation_events` retention.
+- `npm audit` (dev-only vite/esbuild/ws; `@vercel/og` → satori).
+- Light theme; PWA.
+- robots.txt, sitemap and JSON-LD.
+- Events: declined guests can see private details; 513 kB bundle; no logo.
+- HSTS `includeSubDomains` after the DNS inventory.
 
 ---
 
 ## 5. Scalability summary
-See ARCHITECTURE.md §6.
+See ARCHITECTURE.md §6 and COMMERCIAL_ARCHITECTURE.md §6.4.
 - **1k users:** the current approaches work.
-- **10k users:** needs server-side bidirectional search, FK indexes, and paginated admin views.
-- **100k users:** needs precomputed 2-hop neighbourhoods or a graph worker, degree-capped expansion, route caching, materialised community aggregates, and leaderboard caching.
+- **10k users:** server-side bidirectional search, FK indexes, paginated admin views.
+- **100k users:** precomputed 2-hop frontiers or a graph worker, degree caps, caching.
 
-Supabase and Postgres remain appropriate throughout. The bottleneck is algorithmic, not the stack.
-
----
-
-## 6. Important decisions (made so far)
-
-- 2026-12-07: **Keep the stack**: Supabase, Vercel, React, TypeScript, Vite. No rewrite. *(Recommendation, pending owner approval.)*
-- 2026-12-07: The experiment's real data stays in its own Supabase project. New product development uses new projects (staging and production). *(Recommendation.)*
-- 2026-12-07: `demo/` is the reference for product interaction. Its simulated features are kept.
-- 2026-12-07: `playwright-cli`, `deploy-to-vercel` and `vercel-cli-with-tokens` skills are **not** installed (permission and deploy risk).
+The stack is appropriate throughout.
 
 ---
 
-## 7. Current priorities (proposed order, pending approval)
+## 6. Decisions
 
-1. Owner answers the pending questions (§9), especially the P0-? checks.
-2. Low-risk fixes on dev branches, with no production database changes:
-   - regenerate `setup.sql`;
-   - scope the events revoke;
-   - fix the demo copy bug and the slider visual;
-   - add CI;
-   - security headers.
-3. Design foundation: `packages/brand` tokens; apply DESIGN.md to `demo/` (routes panel, alternates in both modes, desktop three-region layout, accessible sheets).
-4. Production schema design doc and baseline migration for a **new** project: profiles, communities, memberships, relationship_edges, intro_requests, karma ledger.
-5. Server-side routing function plus tests; karma ledger RPCs plus tests (pgTAP or PGlite).
-6. `apps/web` MVP: auth → join community → rate comfort → search → routes → request intro → complete or refund.
+**Owner decisions (2026-12-07):**
+- Keep the stack.
+- The commercial product uses a **new Supabase project**. Experiment data stays isolated, with **no auto-migration** of participants.
+- Server-side route finding, authorization, relationships, karma and intros.
+- One unified app for university, enterprise and individual users.
+- Planned domains: pipeline-networking.com (product + `/app`, `/login`, `/signup`, `/enterprise`, `/universities`), experiments.* preserved, demo.* for demos. **No domain or deployment changes yet.** Build in a preview environment first.
+- **Karma**
+  - Influences routing but never overrides strength, trust or comfort.
+  - **No expiration.**
+  - Lifetime is public; the balance is private.
+  - Refunds on non-completion.
+  - Prices, rewards, money conversion, revenue share, routing weights and community incentives are configurable. Exact values come from user testing.
+- **Routing factors:** strength, comfort, trust, number of intermediaries, historical helpfulness, lifetime karma, estimated success likelihood. Recommend the most *appropriate* route. Keep Maps-style alternates and comfort what-ifs.
+- **Not approved yet:**
+  - deleting branches;
+  - retiring Beta 1.1;
+  - restructuring folders or Vercel Root Directories;
+  - creating Supabase or Vercel resources;
+  - production migrations;
+  - auth-setting changes.
 
----
-
-## 8. Roadmap (proposed)
-
-| Phase | Scope | Exit criteria |
-|---|---|---|
-| **0. Safety (1 week)** | Answer the P0-? checks, CI, headers, setup.sql, events revoke scope, branch cleanup | CI green on main; no open P0 |
-| **1. Foundations (2–3 weeks)** | Monorepo workspaces, brand tokens, shared UI primitives from demo, DESIGN.md applied to demo | Demo passes DESIGN.md conformance at 390/820/1440 |
-| **2. Core backend (3–4 weeks)** | New Supabase project; baseline schema; RLS; karma ledger; routing RPC; pgTAP/PGlite tests incl. concurrency | Ledger invariants and routing correctness tested; RLS tests prove privacy rules |
-| **3. MVP app (4–6 weeks)** | `apps/web`: auth, communities, comfort, search, routes, intro requests and refunds, notifications (email) | Closed beta with one university community, migrated by invitation (not by copying experiment data) |
-| **4. Enterprise (later)** | Tenancy (org → communities), SSO, institutional karma accounts, admin | One pilot org |
-| **5. Scale (later)** | 2-hop precompute, caching, graph worker evaluation, PWA/native | p95 route query < 300 ms at 100k synthetic users |
-
----
-
-## 9. Pending questions for the owner
-
-1. **Supabase Auth:** in each project, is "Confirm email" required and password signup disabled? (P0-? 1)
-2. **Projects:** do landing and experiment share one Supabase project? Which project does Beta 1.1 use, and does it hold real users? Is events deployed, and where?
-3. **Production state:** is migration 025 applied? Which communities are in the live leaderboard allowlist? Has 022 ever been run anywhere?
-4. **Root Beta 1.1:** may it be retired (and its Vercel project, if any, removed)?
-5. **Experiment data:** may (consented) experiment participants be invited into the product, and does the experiment consent text allow using their relationship data there? (Recommendation: re-consent and re-collect; do not copy.)
-6. **Group competition (022):** do you still want this A/B test? If so, approve the renumber-and-rebase plan.
-7. **Karma economics:**
-   - Should karma influence route ranking, and how strongly?
-   - What are the earning values and intro prices?
-   - Should karma expire?
-   - Can institutions fund intros, and how does enterprise karma differ from university karma?
-8. **Monorepo move:** approve moving apps to `apps/*`? (This requires updating each Vercel project's Root Directory.)
-9. **Branch cleanup:** approve deleting the 31 squash-merged branches and tagging `design-lab`?
-10. **Live-site access:** add `pipeline-networking.com`, `demo.`, `experiments.` and `events.` to this environment's allowed network hosts so future sessions can compare deployed vs repo, or confirm that `main` equals what is deployed.
-11. **Access for deeper audit (optional, read-only):**
-    - a Supabase **read-only** role or a schema dump (`supabase db dump --schema-only`) for each project;
-    - a Vercel **read-only** token or screenshots of project settings (root dirs, env var *names*, domains).
-    - Never share service-role keys in chat.
-12. **Design direction:** approve DESIGN.md's proposed changes: `--text-3` value, type scale, the three-region desktop layout, and replacing gradient community cards.
+**Engineering decisions (this milestone):**
+- Events 0001 was edited in place rather than adding 0002. The danger is the file itself; the change only narrows revokes and adds a guard. Nothing needs to run on an existing events project.
+- The CSP ships as **Report-Only** first. HSTS has no `includeSubDomains` yet.
+- The demo allows framing (no `X-Frame-Options`) so it can be embedded in pitches. Owner to confirm.
+- Inter is self-hosted as a variable font.
+- Work stays on the single assigned branch, with one focused commit per item. These can be split into separate PRs on request.
 
 ---
 
-## 10. Recommended next steps (immediately after approval)
-1. Open small PRs on dev branches, one per item, each with tests:
-   - regenerate `setup.sql`;
-   - scope the events revoke;
-   - demo IntroSheet copy fix;
-   - experiment slider track;
-   - add `.github/workflows/ci.yml`;
-   - security headers.
-2. Draft `docs/production-schema.md` (tables, RLS matrix, ledger invariants, routing RPC signature) for review before writing any migration.
-3. Prototype the routing RPC and ledger in PGlite against a synthetic 10k-user graph to validate performance assumptions.
+## 7. Current priorities (next, in order)
+
+1. **Owner:** run the dashboard checks and count queries in `docs/SECURITY_REVIEW.md` §2 and `docs/INFRASTRUCTURE.md`, and send back the results (counts and names only, never keys or data).
+2. **Owner:** review this branch. Check the CI result, open the Vercel preview deployments if Git integration builds them, and look for `[Report Only]` CSP messages in the console.
+3. **Approve** merging this branch, or a subset of it, to `main`. That deploys: demo fixes, slider fix, headers, landing contrast.
+4. **Approve** the commercial architecture (framework A or B, plus the open questions in its §12).
+5. Then: experiment hardening migration 026 (drafted and tested locally, applied only with approval); local implementation of the ledger, intro and routing RPCs; demo route panel (alternates in both modes).
+
+---
+
+## 8. Pending questions for the owner
+
+1. **Dashboard results** for A, B and C: Confirm email, signup and anonymous settings, redirect URLs, admin-account query, Beta 1.1 counts, 023/025 query.
+2. **Vercel mapping:** which project serves which folder, the domains, and whether **Preview** env vars point at production Supabase (if they do, previews write real data).
+3. **Is the events app deployed?** Where, and does it have guests?
+4. **Slider initial state:** keep "0% · Not well" before any touch, or show a neutral prompt? This affects research comparability.
+5. **Demo framing:** allow embedding (current) or deny?
+6. **Commercial architecture:** framework A (recommended) or B; mutual vs one-sided edges; who confirms completion; launch sign-in methods; enterprise karma model; what intermediaries see.
+7. **Group competition (022):** still wanted? If so, approve renumbering it.
+8. **Recovery tags:** approve creating them (`docs/REPO_RESTRUCTURE.md` §3). This is non-destructive.
+9. **Live-site access** for future sessions: allow the pipeline-networking.com hosts in this environment's network settings.
+
+---
+
+## 9. Technical limitations of this environment
+- The live sites, supabase.com and Supabase/Vercel APIs are blocked by the network policy. Nothing was tested against production. Supabase menu paths come from the repo and recent UI knowledge, marked by confidence.
+- Browser tests use Chromium only; no Safari, iOS or real touch devices.
+- Supabase-specific behaviour (real PostgREST, Auth, Realtime, Storage) is approximated by PGlite and a mock. Preview deployments are the next level of verification.
