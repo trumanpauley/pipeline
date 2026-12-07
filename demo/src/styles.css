@@ -508,6 +508,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 .cta-block { display: flex; flex-direction: column; gap: 8px; }
 .cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; flex-wrap: wrap; }
 .cta-dot { opacity: 0.45; }
+/* Button labels never wrap: the price stays on the label line and any funding note becomes a sub-label. */
+.cta-main { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cta-in { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.2; }
+.cta-sub { font-size: 12px; font-weight: 600; letter-spacing: 0.01em; color: var(--good); }
+.btn-primary .cta-sub { color: #1d6a43; }
+.btn:has(.cta-in) { padding-block: 6px; }
+.row:has(.cta-main) { flex-wrap: wrap; } /* two priced buttons stack rather than squeeze their labels */
 .price { display: inline-flex; align-items: center; gap: 5px; font-weight: 620; font-variant-numeric: tabular-nums; }
 .price s { display: inline-flex; align-items: center; gap: 4px; opacity: 0.55; text-decoration-thickness: 1.5px; }
 .price em { font-style: normal; font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; padding: 2px 8px; border-radius: 999px; color: var(--good); background: rgba(127, 214, 164, 0.14); }

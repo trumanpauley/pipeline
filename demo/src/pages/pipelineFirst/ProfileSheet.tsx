@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Avatar, Icon, Sheet } from '../../components/bits';
 import { ComfortSheet } from '../../components/ComfortSheet';
 import { InfoTip } from '../../components/Hint';
-import { IntroStatusCard, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
+import { CtaLabel, IntroStatusCard, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
 import { ContributionDetails, KarmaStat } from '../../components/PublicKarma';
 import { KarmaMark } from '../../components/KarmaMark';
@@ -156,12 +156,12 @@ export function ProfileSheet({ id, via: initialVia, onClose }: { id: string; via
             {direct > 0 ? (
               <>
                 <button className="btn btn-primary" onClick={() => compose(null)} disabled={!convoOpen && !msgAfford}>
-                  Send message {convoOpen ? <><span className="cta-dot">·</span> <span className="price inline">Free</span></> : <><span className="cta-dot">·</span> <Price price={msgPrice} inline /></>}
+                  {convoOpen ? <span className="cta-main">Send message <span className="cta-dot" aria-hidden="true">·</span> <span className="price inline">Free</span></span> : <CtaLabel label="Send message" price={msgPrice} />}
                 </button>
-                {via && <button className="btn btn-secondary" onClick={() => compose(via)} disabled={!afford}>Ask for intro <Price price={price} inline /></button>}
+                {via && <button className="btn btn-secondary" onClick={() => compose(via)} disabled={!afford}><CtaLabel label="Ask for intro" price={price} /></button>}
               </>
             ) : (
-              <button className="btn btn-primary" onClick={() => compose(via)} disabled={!via || !afford}>Request introduction {via && <><span className="cta-dot">·</span> <Price price={price} inline /></>}</button>
+              <button className="btn btn-primary" onClick={() => compose(via)} disabled={!via || !afford}>{via ? <CtaLabel label="Request introduction" price={price} /> : 'Request introduction'}</button>
             )}
           </div>
           {via && <div className="cta-block"><Reassure price={price} /></div>}

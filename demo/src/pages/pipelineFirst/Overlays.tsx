@@ -7,7 +7,7 @@ import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
 import { KarmaMark } from '../../components/KarmaMark';
 import { ComfortSheet } from '../../components/ComfortSheet';
 import { ProfileSheet } from './ProfileSheet';
-import { IntroStatusCard, MembershipSwitch, Price, Reassure, useCanAfford } from '../../components/IntroEconomy';
+import { CtaLabel, IntroStatusCard, MembershipSwitch, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
 import { ECONOMY, introPrice } from '../../data/economy';
 import { InfoTip } from '../../components/Hint';
@@ -195,7 +195,7 @@ export function SearchOverlay({
                     {canRequest && (
                       <>
                         <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor({ via: chain, mode: 'intro' })}>
-                          Request introduction <span className="cta-dot">·</span> <Price price={price} inline />
+                          <CtaLabel label="Request introduction" price={price} />
                         </button>
                         <Reassure price={price} />
                       </>
@@ -203,7 +203,7 @@ export function SearchOverlay({
                     {canMessage && (
                       <>
                         <button className="btn btn-primary cta" disabled={!msgAfford} onClick={() => setIntroFor({ via: [target!], mode: 'message' })}>
-                          Send message <span className="cta-dot">·</span> <Price price={msgPrice} inline />
+                          <CtaLabel label="Send message" price={msgPrice} />
                         </button>
                         <Reassure price={msgPrice} kind="message" />
                       </>

@@ -8,7 +8,7 @@ import { useCountUp } from '../lib/useCountUp';
 import { useStore } from '../lib/store';
 import { useTour } from '../lib/tour';
 import { Avatar, Icon, Sheet } from './bits';
-import { IntroStatusCard, Price, Reassure, useCanAfford } from './IntroEconomy';
+import { CtaLabel, IntroStatusCard, Reassure, useCanAfford } from './IntroEconomy';
 import { firstName } from './NetworkGraph';
 
 /**
@@ -85,7 +85,7 @@ export function IntroSheet({ target, via, mode = 'intro', onClose }: { target: s
           <textarea className="input textarea" rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" />
           <div className="cta-block">
             <button className="btn btn-primary cta" onClick={send} disabled={!afford || !text.trim()}>
-              {isMsg ? 'Send message' : 'Send request'} <span className="cta-dot">·</span> <Price price={price} inline />
+              <CtaLabel label={isMsg ? 'Send message' : 'Send request'} price={price} />
             </button>
             <Reassure price={price} kind={mode} />
           </div>
