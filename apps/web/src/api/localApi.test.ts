@@ -77,8 +77,11 @@ describe('privacy (D5)', () => {
   it('what-if overrides apply only to the caller’s own edges and save nothing', async () => {
     const t = setup();
     const before = JSON.stringify(t.api.state.edges);
+    // Raising the caller's own comfort brings routes through Aiko in; below the comfort floor drops them.
+    const viaAiko = (rs: { people: { id: string }[] }[]) => rs.filter((r) => r.people[0]?.id === uid('aiko-tanaka')).length;
     const a = await t.api.routesFind(uid('mira-castellanos'), { [uid('aiko-tanaka')]: 100 });
-    expect(a[0].people[0].id).toBe(uid('aiko-tanaka'));
+    expect(viaAiko(a)).toBeGreaterThan(0);
+    expect(viaAiko(await t.api.routesFind(uid('mira-castellanos'), { [uid('aiko-tanaka')]: 0 }))).toBe(0);
     expect(JSON.stringify(t.api.state.edges)).toBe(before);
     // Lucas is not Jordan's edge: overriding someone else's edge is refused (contract §6, v0.2)
     expect(await code(t.api.routesFind(uid('mira-castellanos'), { [uid('lucas-moreau')]: 0 }))).toBe('forbidden');

@@ -10,7 +10,9 @@ import { IntroError, atTarget, currentActor, isOpen, transition, type IntroActio
 import {
   LedgerError, balance, ensureAccount, heldFrom, holdForIntro, lifetimeEarned, orgAccountId, postTxn, refundIntro, settleIntro, SYSTEM, userAccountId,
 } from '../core/ledger';
-import { findCandidates, findRoutes, likelihoodBand, type EligibleEdge, type NodeFacts, type RoutingInput, type ScoredRoute } from '../core/routing';
+import { findCandidates, findRoutes, likelihoodBand, type RoutingInput, type ScoredRoute } from '../core/routing';
+import { routingInputFromSnapshot, type GraphSnapshot } from '../core/routeGraph';
+import { fundingOptions as coreFundingOptions } from '../core/funding';
 import { seedState, type Edge, type LocalIntro, type LocalNotification, type LocalState, type LocalUser, type OrgRole } from './local/state';
 
 /**
@@ -148,50 +150,42 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
   const requireOwnEdge = (viewer: string, person: string) => edgeOf(viewer, person) ?? fail('not_found');
 
   // ---------- routing (server-side; D4 eligibility, then core/routing) ----------
-  const completedBetween = (a: string, b: string) => s.intros.filter((i) => i.status === 'completed' && hopPairs(i).some(([x, y]) => (x === a && y === b) || (x === b && y === a))).length;
   const hopPairs = (i: LocalIntro): [string, string][] => { const n = [i.requester, ...i.route, i.target]; return n.slice(1).map((v, k) => [n[k], v]); };
-  const routableSomewhere = (u: string) => { const m = s.members.filter((x) => x.user_id === u && x.status === 'active'); return m.length === 0 || m.some((x) => x.routable); };
-  const routableWith = (u: string, requester: string) => {
-    const A = activeComms(requester);
-    return s.members.some((m) => m.user_id === u && m.status === 'active' && m.routable && A.has(m.community_id));
-  };
 
-  /** D4: may this edge appear in a route for `requester`? Own edges always; others need the rater's consent and the ratee's visibility. */
-  const edgeUsableFor = (e: Edge, requester: string): boolean => {
-    if (!s.users[e.rater]?.has_profile || !s.users[e.ratee]?.has_profile) return false;
-    if (e.rater === requester) return true;
-    if (!canSee(requester, e.ratee)) return false;
-    if (e.route_consent === 'private') return false;
-    if (e.route_consent === 'community') return routableWith(e.rater, requester);
-    return routableSomewhere(e.rater);
-  };
-
-  const strengthOf = (e: Edge) => {
-    const close = e.closeness === null ? 0.35 : (e.closeness - 1) / 4;
-    const mutual = edgeOf(e.ratee, e.rater) ? 1 : 0;
-    const shared = Math.min(3, sharedComms(e.rater, e.ratee).length) / 3;
-    return 0.6 * close + 0.2 * mutual + 0.2 * shared;
-  };
-  const trustOf = (e: Edge) => {
-    const org = orgsOf(e.rater).some((o) => orgsOf(e.ratee).includes(o)) ? 0.5 : 0;
-    return Math.min(1, org + (completedBetween(e.rater, e.ratee) > 0 ? 0.5 : 0));
-  };
-  const helpfulness = (u: string) => {
-    const involved = s.intros.filter((i) => i.route.includes(u) && !isOpen(i.status) && i.status !== 'cancelled');
-    const done = involved.filter((i) => i.status === 'completed').length;
-    return (done + 2) / (involved.length + 4); // Bayesian prior of 0.5 so new people are not punished
-  };
-
-  const routingInput = (requester: string, target: string, overrides: Record<string, number> | null): RoutingInput => {
-    const edges: EligibleEdge[] = [];
-    const nodes: Record<string, NodeFacts> = {};
-    for (const e of s.edges) {
-      if (!edgeUsableFor(e, requester)) continue;
-      edges.push({ from: e.rater, to: e.ratee, comfort: e.comfort, strength: strengthOf(e), trust: trustOf(e), hidden: e.hidden });
-      if (!nodes[e.ratee]) nodes[e.ratee] = { helpfulness: helpfulness(e.ratee), lifetime_karma: lifetime(e.ratee) };
+  /**
+   * The routing tables as the SQL has them (app.pair_history, app.intermediary_stats), so the D4 rules and
+   * feature formulas come from core/routeGraph, the same reference the parity tests check against the SQL.
+   */
+  const routingSnapshot = (): GraphSnapshot => {
+    const live = (id: string) => !!s.users[id]?.has_profile && !s.users[id]?.deleted;
+    const pair = new Map<string, { a: string; b: string; completed: number }>();
+    const stats = new Map<string, { user_id: string; asked: number; completed: number }>();
+    const stat = (u: string) => stats.get(u) ?? stats.set(u, { user_id: u, asked: 0, completed: 0 }).get(u)!;
+    for (const i of s.intros) {
+      // asked: each intermediary the request reached (intro_request / intro_forward); completed: on completion.
+      const reached = i.route.slice(0, Math.min(i.route.length, i.current_hop + 1));
+      const done = i.status === 'completed' || (i.status === 'disputed' && i.resolved_at !== null);
+      for (const u of done ? i.route : reached) stat(u).asked++;
+      if (!done) continue;
+      for (const u of i.route) stat(u).completed++;
+      for (const [x, y] of hopPairs(i)) {
+        const [a, b] = x < y ? [x, y] : [y, x];
+        (pair.get(`${a}|${b}`) ?? pair.set(`${a}|${b}`, { a, b, completed: 0 }).get(`${a}|${b}`)!).completed++;
+      }
     }
-    return { source: requester, target, edges, nodes, comfortOverrides: overrides };
+    const ids = Object.keys(s.users).filter(live);
+    return {
+      profiles: ids.map((id) => ({ id, discoverable: s.users[id].discoverable })),
+      memberships: s.members.filter((m) => live(m.user_id)),
+      orgMembers: s.orgMembers.filter((m) => live(m.user_id)),
+      edges: s.edges.filter((e) => live(e.rater) && live(e.ratee)),
+      pairCompleted: [...pair.values()],
+      intermediaryStats: [...stats.values()],
+      lifetime: Object.fromEntries(ids.map((id) => [id, lifetime(id)])),
+    };
   };
+  const routingInput = (requester: string, target: string, overrides: Record<string, number> | null): RoutingInput =>
+    routingInputFromSnapshot(routingSnapshot(), requester, target, overrides, R);
 
   /**
    * Mirrors app.hop_reasons (contract §6): the viewer's OWN comfort for their own hop only, communities the
@@ -212,18 +206,18 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
     return out.length ? out : ['Connected on Pipeline'];
   };
 
-  const fundingOptions = (u: string, price: number): FundingOption[] => {
-    const out: FundingOption[] = [{ account: 'personal', label: 'Your karma', covers: Math.min(price, Math.max(0, balance(L, userAccountId(u)))) }];
-    for (const orgId of orgsOf(u)) {
-      const org = s.orgs.find((o) => o.id === orgId)!;
+  /** Port of app.funding_options via core/funding. */
+  const fundingOptions = (u: string, price: number): FundingOption[] => coreFundingOptions(
+    price, Math.max(0, balance(L, userAccountId(u))),
+    orgsOf(u).map((orgId) => {
       const pol = policyOf(orgId);
-      if (!pol.enabled || !eligibleFor(pol, u)) continue;
-      const room = Math.min(balance(L, orgAccountId(orgId)), pol.per_member_cap - orgSpendBy(orgId, u));
-      const tooDear = pol.max_price_per_request !== null && price > pol.max_price_per_request;
-      if (room > 0) out.push({ account: 'organization', org_id: orgId, label: `Covered by ${org.name}`, covers: tooDear ? 0 : Math.min(price, room) });
-    }
-    return out;
-  };
+      return {
+        org_id: orgId, name: s.orgs.find((o) => o.id === orgId)!.name, enabled: pol.enabled, eligible: eligibleFor(pol, u),
+        per_member_cap: pol.per_member_cap, max_price_per_request: pol.max_price_per_request,
+        org_balance: balance(L, orgAccountId(orgId)), spent_this_period: orgSpendBy(orgId, u),
+      };
+    }),
+  );
   const eligibleFor = (pol: OrgPolicy, u: string) => !pol.eligible_community_ids.length || pol.eligible_community_ids.some((c) => activeComms(u).has(c));
   /** Org karma committed by one member this policy period (open holds plus settled): the policy cap applies to this. */
   const orgSpendBy = (orgId: string, u: string) => s.intros

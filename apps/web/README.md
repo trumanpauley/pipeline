@@ -70,9 +70,11 @@ code `000000` (`halden.example` / `northgate.example` join that organisation), a
 mirrors the D4/D5 eligibility rules and the feature formulas; `src/core/funding.ts` mirrors
 `app.funding_options`. `src/api/pglite/parity.test.ts` checks them against the SQL on hand-built,
 random and seed graphs (route node sequences, order, recommended flag, band, price, funding options),
-and checks that ledger outcomes after settle and refund match `localApi`. `localApi.ts` still builds
-its own routing input and funding options, so `routes_find` there differs on some pairs (reported by
-the test, not failed) until it adopts `routingInputFromSnapshot` and `fundingOptions`.
+and checks that ledger outcomes after settle and refund match `localApi`. `localApi.ts` builds its
+routing input with `routingInputFromSnapshot` and its funding options with `fundingOptions`, so
+`routes_find` is checked strictly against the SQL too. v0.3 behaviours the SQL does not have yet
+(closing a request when consent is revoked on an unreached hop, the export rate limit, `org_policy_set`
+validation) assert the local side and print the SQL as pending; they become strict once the SQL has them.
 
 ## Architecture
 

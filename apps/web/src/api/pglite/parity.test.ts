@@ -16,9 +16,8 @@ import { HAND_GRAPH, loadIntoSql, randomGraph, snapshotFromSql, toLocalState, ty
  * 1. SQL ↔ core reference (strict). core/routeGraph.ts (eligibility + features) → core/routing.ts (search,
  *    scoring, diversity) → core/funding.ts, on a snapshot read back from the same database. Must be equal:
  *    node sequences, order, recommended flag, likelihood band, price and funding options.
- * 2. SQL ↔ localApi (the in-memory backend, which uses core/routing.ts with its own eligibility and
- *    features). Differences are collected and reported, not failed: localApi.ts is owned by the UI work
- *    and must adopt routingInputFromSnapshot / fundingOptions to close them (see README "Parity").
+ * 2. SQL ↔ localApi (the in-memory backend, which builds its routing input with routingInputFromSnapshot
+ *    and its funding options with core/funding). Strict.
  * 3. Ledger outcomes (balance, held, lifetime) after settle and after refund match between SQL and localApi.
  */
 
@@ -114,19 +113,19 @@ describe.each(GRAPHS.map((g) => [g.name, g] as const))('routes_find parity on gr
     expect(routed).toBeGreaterThan(0);
   });
 
-  it('SQL vs localApi (reported; localApi adoption pending)', async () => {
+  it('SQL == localApi for every ordered pair', async () => {
     const kinds = new Map<string, number>();
-    let same = 0;
+    const diffs: string[] = [];
     for (const [r, t] of pairs) {
       current = r;
       const sql = await viaApi(sqlApi, t, g.key);
       const local = await viaApi(localApi, t, g.key);
       const d = diffKinds(sql, local);
-      if (!d.length) same++;
+      if (d.length) diffs.push(`${g.key(r)}→${g.key(t)} (${d.join(', ')})\n  sql:   ${fmt(sql)}\n  local: ${fmt(local)}`);
       for (const k of d) kinds.set(k, (kinds.get(k) ?? 0) + 1);
     }
-    localReport.push(`${spec.name}: ${same}/${pairs.length} pairs identical${kinds.size ? `; differing: ${[...kinds].map(([k, n]) => `${k} ×${n}`).join(', ')}` : ''}`);
-    expect(same + [...kinds.values()].length).toBeGreaterThan(0);
+    localReport.push(`${spec.name}: ${pairs.length - diffs.length}/${pairs.length} pairs identical${kinds.size ? `; differing: ${[...kinds].map(([k, n]) => `${k} ×${n}`).join(', ')}` : ''}`);
+    expect(diffs.slice(0, 5)).toEqual([]);
   });
 });
 
@@ -211,6 +210,85 @@ describe('ledger parity: settle and refund outcomes match (SQL vs localApi)', ()
   });
 });
 
+/**
+ * v0.3 behaviours the local API already has (contract §7 and v0.3 RPCs) and the SQL is gaining in
+ * parallel. While the SQL lacks one, the local behaviour is asserted and the SQL outcome is reported as
+ * pending; once the SQL has it (detected by the RPC existing or the behaviour appearing), both must agree.
+ */
+describe('v0.3 behaviour parity (SQL pending → reported, present → strict)', () => {
+  const spec: GraphSpec = {
+    name: 'v03',
+    people: [{ key: 'req', name: 'Req', discoverable: 'network' }, { key: 'mid', name: 'Mid', discoverable: 'network' },
+      { key: 'mid2', name: 'Mid Two', discoverable: 'network' }, { key: 'tgt', name: 'Tgt', discoverable: 'network' }],
+    orgs: [{ key: 'o', name: 'Org', kind: 'enterprise', members: ['req', 'mid'], budget: 500, per_member_cap: 100 }],
+    communities: [{ key: 'c', name: 'C', org: 'o', members: ['req', 'mid', 'mid2', 'tgt'] }],
+    edges: [['req', 'mid', 80, 4, 'private'], ['mid', 'mid2', 70, 3, 'network'], ['mid2', 'tgt', 70, 3, 'network']],
+  };
+  let db: PreviewDb;
+  let g: LoadedGraph;
+  let current: string | null = null;
+  let apis: Record<'sql' | 'local', PipelineApi>;
+  const code = async (p: Promise<unknown>) => { try { await p; return 'ok'; } catch (e) { return e instanceof ApiError ? e.code : String(e); } };
+
+  beforeAll(async () => {
+    db = await cloneTemplate({ seed: false });
+    g = await loadIntoSql(db, spec);
+    await db.sql(`update app.org_members set role = 'admin' where user_id = $1`, [g.id('req')]);
+    const { state } = toLocalState(spec);
+    state.orgMembers.find((m) => m.user_id === g.id('req'))!.role = 'admin';
+    apis = { sql: createPgliteApi(db, () => current), local: createLocalApi({ state, currentUser: () => current }) };
+  });
+  afterAll(async () => { await db?.close(); });
+
+  it('consent revoked on a hop the request has not reached closes it with a refund', async () => {
+    const out: Record<string, { status: string; balance: number; held: number }> = {};
+    for (const side of ['sql', 'local'] as const) {
+      const api = apis[side];
+      current = g.id('req');
+      const [route] = await api.routesFind(g.id('tgt'));
+      const i = await api.introRequest(g.id('tgt'), route.id, 'Hello, could you pass this on?', 'personal', null, `revoke-${side}`);
+      current = g.id('mid2');
+      await api.relationshipSetConsent(g.id('tgt'), 'private');
+      current = g.id('req');
+      const sent = (await api.introSent()).find((x) => x.id === i.id)!;
+      const k = await api.karmaSummary();
+      out[side] = { status: sent.status, balance: k.balance, held: k.held };
+      current = g.id('mid2');
+      await api.relationshipSetConsent(g.id('tgt'), 'network'); // restore for the next side
+    }
+    expect(out.local).toEqual({ status: 'closed', balance: 100, held: 0 });
+    if (out.sql.status === 'closed') expect(out.sql).toEqual(out.local);
+    else pending.push(`revoked unreached hop: SQL leaves the request ${out.sql.status} (held ${out.sql.held}); local closes it and refunds`);
+  });
+
+  it('account export is rate limited', async () => {
+    current = g.id('mid');
+    const local = [await code(apis.local.accountExport()), await code(apis.local.accountExport())];
+    expect(local).toEqual(['ok', 'rate_limited']);
+    const sql = [await code(apis.sql.accountExport()), await code(apis.sql.accountExport())];
+    if (sql[0] === 'unknown') pending.push('account_export: not in SQL yet');
+    else expect(sql).toEqual(local);
+  });
+
+  it('org_policy_set rejects bad input with invalid_input', async () => {
+    current = g.id('req');
+    const org = g.id('org:o');
+    const good = { enabled: true, per_member_cap: 50, period: 'month' as const, max_price_per_request: null, eligible_community_ids: [] };
+    const bad = [{ ...good, per_member_cap: -1 }, { ...good, period: 'week' as never }, { ...good, max_price_per_request: 0 }];
+    const local = await Promise.all(bad.map((b) => code(apis.local.orgPolicySet(org, b))));
+    expect(local).toEqual(['invalid_input', 'invalid_input', 'invalid_input']);
+    const first = await code(apis.sql.orgPolicySet(org, good));
+    if (first === 'unknown') { pending.push('org_policy_set: not in SQL yet'); return; }
+    expect(first).toBe('ok');
+    const sql = [];
+    for (const b of bad) sql.push(await code(apis.sql.orgPolicySet(org, b)));
+    expect(sql).toEqual(local);
+  });
+});
+
+const pending: string[] = [];
+
 afterAll(() => {
+  if (pending.length) console.info(`[parity] v0.3 behaviours pending in SQL:\n  ${pending.join('\n  ')}`);
   if (localReport.length) console.info(`[parity] SQL vs localApi:\n  ${localReport.join('\n  ')}`);
 });
