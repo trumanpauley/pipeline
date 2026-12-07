@@ -1,67 +1,71 @@
 import type { PipelineApi } from './PipelineApi';
 import type { AuthAdapter } from '../auth/AuthAdapter';
+import type { PreviewControls } from './pglite/controls';
+import { isSynthetic, runtimeBackendMode, type BackendMode } from './backendMode';
 
 /**
- * Picks the backend from VITE_BACKEND ("local" | "supabase"). Defaults to local in `vite dev` and to
- * supabase in production builds, so a deployed build can never silently show synthetic data.
- * Both implementations are loaded with dynamic import: the local dataset never ships in a supabase
- * bundle's critical path, and supabase-js never loads for local development.
+ * Picks the backend from VITE_BACKEND (see backendMode.ts):
+ *   supabase     the real service. Missing or unsafe env vars give a configuration problem screen;
+ *                there is never a fallback to synthetic data.
+ *   sql-preview  the real SQL in PGlite with synthetic data and several synthetic users (default for dev).
+ *   local        the in-memory TypeScript backend with synthetic data.
+ *
+ * Every implementation is loaded with a dynamic import, and a supabase build replaces both synthetic
+ * modules with a stub (vite.config.ts), so PGlite and the synthetic datasets never ship with production.
  */
 
-export type BackendKind = 'local' | 'supabase';
+export type { BackendMode } from './backendMode';
 
 export interface Backend {
-  kind: BackendKind;
+  /**
+   * Data class, kept for existing UI checks: `local` means synthetic data (in-memory *or* sql-preview),
+   * so the persistent synthetic-data notice shows for both. Prefer `synthetic` and `mode` in new code.
+   */
+  kind: 'local' | 'supabase';
+  /** Which implementation is running. */
+  mode: BackendMode;
+  /** True for every synthetic backend: the UI must show the persistent synthetic-data notice. */
+  synthetic: boolean;
   api: PipelineApi;
   auth: AuthAdapter;
-  /** Local only: wipe the synthetic dataset back to its seed. */
+  /** Synthetic backends only: wipe the synthetic dataset back to its seed. */
   reset?: () => void;
+  /** sql-preview only: dev controls (act as, create user, advance time, reset). */
+  preview?: PreviewControls;
 }
 
-export interface BackendProblem { kind: BackendKind; problem: string }
+export interface BackendProblem { kind: 'local' | 'supabase'; mode: BackendMode | null; problem: string }
 
-export function selectedBackend(): BackendKind {
-  const raw = (import.meta.env.VITE_BACKEND as string | undefined)?.trim().toLowerCase();
-  if (raw === 'local' || raw === 'supabase') return raw;
-  return import.meta.env.DEV ? 'local' : 'supabase';
+/** The backend this build runs, or a configuration problem (an invalid VITE_BACKEND). */
+export function selectedBackend(): BackendMode | { problem: string } {
+  return runtimeBackendMode(import.meta.env.VITE_BACKEND as string | undefined, import.meta.env.DEV);
 }
-
-const SNAPSHOT = 'pipeline-v1-local-state';
 
 export async function loadBackend(): Promise<Backend | BackendProblem> {
-  const kind = selectedBackend();
-  if (kind === 'supabase') {
+  const sel = selectedBackend();
+  if (typeof sel === 'object') return { kind: 'supabase', mode: null, problem: sel.problem };
+  const mode = sel;
+
+  if (mode === 'supabase') {
     const [{ getSupabase }, { createSupabaseApi }, { createSupabaseAuth }] = await Promise.all([
       import('./supabaseClient'), import('./supabaseApi'), import('../auth/supabaseAuth'),
     ]);
     const { client, problem } = getSupabase();
-    if (!client) return { kind, problem: problem ?? 'Supabase is not configured.' };
-    return { kind, api: createSupabaseApi(client), auth: createSupabaseAuth(client) };
+    if (!client) return { kind: 'supabase', mode, problem: problem ?? 'Supabase is not configured.' };
+    return { kind: 'supabase', mode, synthetic: false, api: createSupabaseApi(client), auth: createSupabaseAuth(client) };
   }
 
-  const [{ createLocalApi }, { seedState }, { createLocalAuth, localSessionUser }, { PEOPLE, YOU_KEY }] = await Promise.all([
-    import('./localApi'), import('./local/state'), import('../auth/localAuth'), import('./local/seed'),
-  ]);
-  let state;
-  try {
-    const raw = sessionStorage.getItem(SNAPSHOT);
-    state = raw ? JSON.parse(raw) : undefined;
-    if (state && state.version !== 2) state = undefined;
-  } catch {
-    state = undefined;
+  if (mode === 'sql-preview') {
+    try {
+      const { loadSqlPreviewBackend } = await import('./pglite/index');
+      const p = await loadSqlPreviewBackend();
+      return { kind: 'local', mode, synthetic: isSynthetic(mode), api: p.api, auth: p.auth, preview: p.preview, reset: () => { void p.preview.reset(); } };
+    } catch (e) {
+      return { kind: 'local', mode, problem: `The synthetic SQL preview could not start: ${(e as Error).message}` };
+    }
   }
-  let timer = 0;
-  const api = createLocalApi({
-    state: state ?? seedState(),
-    currentUser: localSessionUser,
-    onChange: (s) => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => { try { sessionStorage.setItem(SNAPSHOT, JSON.stringify(s)); } catch { /* quota: keep in memory */ } }, 150);
-    },
-  });
-  const auth = createLocalAuth({ userFor: (email) => api.authUserFor(email), googleEmail: PEOPLE.find((p) => p.key === YOU_KEY)!.email });
-  return {
-    kind, api, auth,
-    reset: () => { sessionStorage.removeItem(SNAPSHOT); window.location.reload(); },
-  };
+
+  const { loadLocalBackend } = await import('./localBackend');
+  const l = loadLocalBackend();
+  return { kind: 'local', mode, synthetic: true, api: l.api, auth: l.auth, reset: l.reset };
 }

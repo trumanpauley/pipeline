@@ -33,6 +33,16 @@ export function useBackend(): Ctx {
 }
 export const useApi = () => useBackend().backend.api;
 
+/** True for every synthetic backend (sql-preview and local): show the persistent synthetic-data notice. */
+export const useSynthetic = () => useBackend().backend.synthetic;
+
+/**
+ * sql-preview only: the dev controls (act as / create user / advance time / reset), or null on other
+ * backends. Render `DevPanel` from src/api/pglite/DevPanel.tsx with them, or build your own UI.
+ * Switching user notifies the auth adapter, so every `useQuery` refetches as the new user.
+ */
+export const usePreviewControls = () => useBackend().backend.preview ?? null;
+
 export interface Query<T> { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
 
 /**
