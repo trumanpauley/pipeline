@@ -834,9 +834,9 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
       if (!p || typeof p !== 'object') return fail('invalid_input', 'policy');
       const int = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
       if (typeof p.enabled !== 'boolean') fail('invalid_input', 'enabled');
-      if (!int(p.per_member_cap, 0, 100_000)) fail('invalid_input', 'per_member_cap');
+      if (!int(p.per_member_cap, 0, 1_000_000)) fail('invalid_input', 'per_member_cap');
       if (!['month', 'quarter', 'year'].includes(p.period as string)) fail('invalid_input', 'period');
-      if (p.max_price_per_request !== null && !int(p.max_price_per_request, 1, 100_000)) fail('invalid_input', 'max_price_per_request');
+      if (p.max_price_per_request !== null && !int(p.max_price_per_request, 0, 1_000_000)) fail('invalid_input', 'max_price_per_request');
       const ids = p.eligible_community_ids;
       if (!Array.isArray(ids) || ids.some((c) => community(c)?.org_id !== orgId)) fail('invalid_input', 'eligible_community_ids');
       const next: OrgPolicy = { enabled: p.enabled!, per_member_cap: p.per_member_cap!, period: p.period!, max_price_per_request: p.max_price_per_request ?? null, eligible_community_ids: [...new Set(ids!)] };
@@ -847,9 +847,12 @@ export function createLocalApi(opts: LocalApiOptions): LocalApi {
 
     accountExport: () => mutate((): Record<string, unknown> => {
       const u = meWithProfile();
-      const last = s.exports![u.id];
-      if (last && now().getTime() - Date.parse(last) < 60_000) fail('rate_limited', 'export');
-      s.exports![u.id] = now().toISOString();
+      // Same as SQL: rate_limits.account_exports_per_day (default 5) per rolling day.
+      // Stored as comma-separated ISO times to keep the v2 snapshot shape (Record<string, string>).
+      const dayAgo = now().getTime() - 86_400_000;
+      const recent = (s.exports![u.id] ?? '').split(',').filter((t) => t && Date.parse(t) > dayAgo);
+      if (recent.length >= 5) fail('rate_limited', 'export');
+      s.exports![u.id] = [...recent, now().toISOString()].join(',');
       const acct = userAccountId(u.id);
       const mineTxns = new Set(L.entries.filter((e) => e.account_id === acct).map((e) => e.txn_id));
       return {

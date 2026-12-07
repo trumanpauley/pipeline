@@ -118,13 +118,21 @@ export function mountFloatingDevPanel(controls: PreviewControls) {
 
 function Floating({ controls }: { controls: PreviewControls }) {
   const [open, setOpen] = useState(false);
+  // The synthetic-preview strip at the top of every screen has a "Preview tools" button that sends this
+  // event; the floating button is only a fallback on wide screens (it would cover sheets on phones).
+  useEffect(() => {
+    const t = () => setOpen((o) => !o);
+    window.addEventListener('pipeline:devpanel-toggle', t);
+    return () => window.removeEventListener('pipeline:devpanel-toggle', t);
+  }, []);
+  const narrow = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches;
   return (
     <>
       {open && <DevPanel controls={controls} onClose={() => setOpen(false)} />}
-      <button type="button" style={{ ...S.btn, background: 'var(--surface, #0f121a)', color: 'var(--text, #f2f5fb)', font: '12px var(--font, system-ui)' }}
+      {!narrow && <button type="button" style={{ ...S.btn, background: 'var(--surface, #0f121a)', color: 'var(--text, #f2f5fb)', font: '12px var(--font, system-ui)' }}
         aria-expanded={open} onClick={() => setOpen((o) => !o)} data-devpanel-toggle>
         {open ? 'Hide preview tools' : 'Preview tools'}
-      </button>
+      </button>}
     </>
   );
 }

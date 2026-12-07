@@ -9,13 +9,9 @@ import { cloneTemplate, type PreviewDb } from './db';
  * argument names supabaseApi.ts sends are parameters of that function.
  *
  * PENDING lists the v0.3 functions (contract §7) the database work has not landed yet. They are reported,
- * not failed. TODO: empty this list as the v0.3 migrations land (a listed name that exists is logged).
+ * not failed. Empty since milestone 4: every RPC in RPC_NAMES must exist.
  */
-const PENDING = new Set<string>([
-  'profile_complete_onboarding', 'intro_history', 'notifications_list', 'notifications_unread_count', 'notifications_mark_read',
-  'community_join_requests', 'community_join_decide', 'org_list_mine', 'org_admin_overview', 'org_members', 'org_policy_set',
-  'account_export', 'account_delete',
-]);
+const PENDING = new Set<string>([]); // all v0.3 functions landed (milestone 4)
 
 /** Records the RPC name and argument keys supabaseApi sends for each method (with sample arguments). */
 async function recordCalls(): Promise<Map<string, { rpc: string; args: string[] }>> {

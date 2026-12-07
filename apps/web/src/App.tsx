@@ -14,7 +14,12 @@ export function App() {
   useEffect(() => { loadBackend().then(setBackend); }, []);
   const path = usePath();
 
-  if (!backend) return <div className="center-fill"><Spinner /></div>;
+  if (!backend) return (
+    <div className="center-fill" style={{ flexDirection: 'column' }}>
+      <Spinner />
+      {import.meta.env.VITE_BACKEND === 'sql-preview' && <p className="boot-note" role="status">Starting the synthetic preview database in your browser…</p>}
+    </div>
+  );
   if ('problem' in backend) return <ConfigProblem problem={backend.problem} />;
 
   let page;
@@ -32,7 +37,7 @@ function ConfigProblem({ problem }: { problem: string }) {
         <Logo />
         <h1 className="t-title">Pipeline isn’t connected yet</h1>
         <p className="muted">{problem}</p>
-        <p className="small faint">For local development, run with VITE_BACKEND=local (the default for npm run dev).</p>
+        <p className="small faint">For local development, run npm run dev (the synthetic SQL preview).</p>
       </div>
     </main>
   );

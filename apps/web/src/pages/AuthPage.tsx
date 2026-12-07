@@ -1,3 +1,4 @@
+import type { SyntheticUser } from '../auth/AuthAdapter';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useBackend } from '../lib/backend';
 import { Link, navigate } from '../lib/router';
@@ -62,7 +63,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <button type="button" className="btn btn-google btn-block" disabled={busy} onClick={() => run(async () => { await auth.signInWithGoogle(); if (auth.kind === 'local') navigate(next, { replace: true }); })}>
             <GoogleG /> Continue with Google
           </button>
-          {auth.kind === 'local' && <p className="small faint">On the local backend, Google signs you in as the synthetic persona Jordan Lee.</p>}
+          {backend.preview
+            ? <ActAsPicker next={next} />
+            : auth.kind === 'local' && <p className="small faint">On the local backend, Google signs you in as the synthetic persona Jordan Lee.</p>}
           <div className="divider">or with email</div>
           {stage === 'email' ? (
             <form onSubmit={sendCode} noValidate>
@@ -92,5 +95,42 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         </div>
       </main>
     </div>
+  );
+}
+
+/**
+ * sql-preview only: sign in as any synthetic person, so one browser can play requester, go-between and
+ * target in turn. People with requests waiting on them are listed first. Real sign-in never shows this.
+ */
+function ActAsPicker({ next }: { next: string }) {
+  const { backend } = useBackend();
+  const preview = backend.preview!;
+  const [users, setUsers] = useState<SyntheticUser[] | null>(null);
+  const [q, setQ] = useState('');
+  const id = useId();
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => { preview.listUsers(q.trim() || undefined, 8).then((u) => { if (live) setUsers(u.filter((x) => x.has_profile)); }); }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, preview]);
+  return (
+    <section className="actas" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`} className="actas-title">Synthetic preview: act as someone</h2>
+      <p className="small faint">Switch people any time from “Preview tools” in the top strip. To try sign-up, use any email and the code 000000.</p>
+      <label htmlFor={`${id}-q`} className="sr-only">Find a synthetic person</label>
+      <input id={`${id}-q`} className="input" placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="actas-list">
+        {users === null && <li className="small faint">Loading people…</li>}
+        {users?.length === 0 && <li className="small faint">Nobody matches.</li>}
+        {users?.map((u) => (
+          <li key={u.id}>
+            <button type="button" className="actas-row" onClick={async () => { await preview.switchUser(u.id); navigate(next, { replace: true }); }}>
+              <span className="actas-name">{u.display_name}</span>
+              <span className="small faint">{u.waiting > 0 ? `${u.waiting} waiting on them` : `@${u.handle}`}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

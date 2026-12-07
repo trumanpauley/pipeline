@@ -105,7 +105,7 @@ export function YouPage() {
             {backend.reset && (
               <section className="aside-block">
                 <h2 className="t-h2">Local development</h2>
-                <p className="small muted">You’re on the in-memory local backend. Everything here is synthetic and lives only in this browser tab.</p>
+                <p className="small muted">You’re on a synthetic backend. Everything here is made-up data that lives only in this browser.</p>
                 <div><button type="button" className="btn btn-secondary btn-dense" onClick={backend.reset}>Reset synthetic data</button></div>
               </section>
             )}

@@ -249,6 +249,9 @@ describe('v0.3 behaviour parity (SQL pending → reported, present → strict)',
       const i = await api.introRequest(g.id('tgt'), route.id, 'Hello, could you pass this on?', 'personal', null, `revoke-${side}`);
       current = g.id('mid2');
       await api.relationshipSetConsent(g.id('tgt'), 'private');
+      // Contract §7: the closure happens at the next transition or sweep. SQL sweeps in
+      // app.intro_expire_due() (pg_cron); the local backend sweeps on every call.
+      if (side === 'sql') await db.sql('select app.intro_expire_due()');
       current = g.id('req');
       const sent = (await api.introSent()).find((x) => x.id === i.id)!;
       const k = await api.karmaSummary();
@@ -257,28 +260,27 @@ describe('v0.3 behaviour parity (SQL pending → reported, present → strict)',
       await api.relationshipSetConsent(g.id('tgt'), 'network'); // restore for the next side
     }
     expect(out.local).toEqual({ status: 'closed', balance: 100, held: 0 });
-    if (out.sql.status === 'closed') expect(out.sql).toEqual(out.local);
-    else pending.push(`revoked unreached hop: SQL leaves the request ${out.sql.status} (held ${out.sql.held}); local closes it and refunds`);
+    expect(out.sql).toEqual(out.local);
   });
 
   it('account export is rate limited', async () => {
     current = g.id('mid');
-    const local = [await code(apis.local.accountExport()), await code(apis.local.accountExport())];
-    expect(local).toEqual(['ok', 'rate_limited']);
-    const sql = [await code(apis.sql.accountExport()), await code(apis.sql.accountExport())];
-    if (sql[0] === 'unknown') pending.push('account_export: not in SQL yet');
-    else expect(sql).toEqual(local);
+    // SQL: rate_limits.account_exports_per_day, default 5 per day.
+    const six = async (api: PipelineApi) => { const r: string[] = []; for (let n = 0; n < 6; n++) r.push(await code(api.accountExport())); return r; };
+    const local = await six(apis.local);
+    expect(local).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'rate_limited']);
+    const sql = await six(apis.sql);
+    expect(sql).toEqual(local);
   });
 
   it('org_policy_set rejects bad input with invalid_input', async () => {
     current = g.id('req');
     const org = g.id('org:o');
     const good = { enabled: true, per_member_cap: 50, period: 'month' as const, max_price_per_request: null, eligible_community_ids: [] };
-    const bad = [{ ...good, per_member_cap: -1 }, { ...good, period: 'week' as never }, { ...good, max_price_per_request: 0 }];
+    const bad = [{ ...good, per_member_cap: -1 }, { ...good, period: 'week' as never }, { ...good, max_price_per_request: -5 }];
     const local = await Promise.all(bad.map((b) => code(apis.local.orgPolicySet(org, b))));
     expect(local).toEqual(['invalid_input', 'invalid_input', 'invalid_input']);
     const first = await code(apis.sql.orgPolicySet(org, good));
-    if (first === 'unknown') { pending.push('org_policy_set: not in SQL yet'); return; }
     expect(first).toBe('ok');
     const sql = [];
     for (const b of bad) sql.push(await code(apis.sql.orgPolicySet(org, b)));

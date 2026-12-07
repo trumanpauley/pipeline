@@ -1,3 +1,4 @@
+import { useBackend } from '../lib/backend';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import {
   ArrowLeft, ArrowRight, Bell, Building2, Check, ChevronRight, CircleHelp, Clock, Download, Eye, EyeOff, Inbox, Lock, LogOut, Mail, Search, Send,
@@ -46,11 +47,22 @@ export function Logo({ mark = false }: { mark?: boolean }) {
     : <img src="/logo.svg" alt="Pipeline" className="logo" width={132} height={30} />;
 }
 
-/** The persistent notice that the in-memory local backend is active. Never shown for a real backend. */
+/**
+ * The persistent notice that a synthetic backend is active (sql-preview or local). Never shown for a real
+ * backend. On sql-preview the strip also opens the preview tools (act as, advance time, reset).
+ */
 export function LocalBackendNotice({ variant }: { variant: 'pill' | 'strip' }) {
+  const { backend } = useBackend();
+  const preview = backend.mode === 'sql-preview';
+  const label = preview ? 'Synthetic preview · not a live service' : 'Local development backend · synthetic data';
   return (
     <p className={`local-notice local-${variant}`} role="note">
-      <i aria-hidden="true" />Local development backend · synthetic data
+      <i aria-hidden="true" />{label}
+      {preview && variant === 'strip' && (
+        <button type="button" className="local-notice-tools" onClick={() => window.dispatchEvent(new Event('pipeline:devpanel-toggle'))}>
+          Preview tools
+        </button>
+      )}
     </p>
   );
 }

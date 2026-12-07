@@ -213,6 +213,7 @@ describe('account export and delete', () => {
     expect(rels.find((r) => r.person === 'Priya Raman')?.comfort).toBe(82);
     // Priya rated Jordan 80. That must never appear in Jordan's export.
     expect(JSON.stringify(x)).not.toContain('"comfort":80');
+    for (let n = 0; n < 4; n++) await t.api.accountExport(); // 5 per day, like SQL
     expect(await code(t.api.accountExport())).toBe('rate_limited');
   });
 
