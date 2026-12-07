@@ -11,13 +11,22 @@ import { Avatar, Icon, Sheet } from './bits';
 import { IntroStatusCard, Price, Reassure, useCanAfford } from './IntroEconomy';
 import { firstName } from './NetworkGraph';
 
-const introDraft = (target: string, via: string[]) => {
+/**
+ * The editable first draft of an introduction request, addressed to the first intermediary. With one intermediary
+ * they can introduce John to the target directly; with two, the next person in the chain is named.
+ */
+export const introDraft = (target: string, via: string[]) => {
   const t = PEOPLE_BY_ID[target];
+  const hi = `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}`;
+  const ask = via[1]
+    ? `I believe you could connect me through ${firstName(PEOPLE_BY_ID[via[1]].name)}. Would you be open to an introduction?`
+    : `Would you be open to introducing me to ${firstName(t.name)}?`;
   if (ENTERPRISE) {
-    const next = via[1] ? firstName(PEOPLE_BY_ID[via[1]].name) : firstName(t.name);
-    return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I am hoping to reach ${t.name}, ${t.title} at ${t.org}, about how Northgate’s planning and forecasting platform could help his team. I believe you can connect me through ${next}. Would you be open to an introduction? No pressure either way. Thank you!`;
+    return `${hi}, I am hoping to reach ${t.name}, ${t.title} at ${t.org}, about how Northgate’s planning and forecasting platform could help their team. ${ask} No pressure either way. Thank you!`;
   }
-  return `Hi ${firstName(PEOPLE_BY_ID[via[0]].name)}, I would love to meet ${firstName(t.name)}. Would you be open to introducing us? I am interested in ${t.interests[0]?.toLowerCase()}. Thank you!`;
+  const interest = t.interests[0] ? ` I am interested in ${t.interests[0].toLowerCase()}.` : '';
+  // "I would love to meet Camille" already names the target, so a direct ask stays short.
+  return `${hi}, I would love to meet ${firstName(t.name)}. ${via[1] ? ask : 'Would you be open to introducing us?'}${interest} Thank you!`;
 };
 export const messageDraft = (target: string) => {
   const t = PEOPLE_BY_ID[target];
