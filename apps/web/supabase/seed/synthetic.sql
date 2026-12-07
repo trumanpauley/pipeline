@@ -4,7 +4,7 @@
 -- enterprise), 8 communities, relationship edges with mixed consent, org
 -- budgets, signup grants and a handful of completed introductions that run
 -- through the real api.* functions. Every name and email is invented; email
--- domains are under example.edu / example.com. Deterministic (setseed).
+-- domains are under example.edu / example.com. Deterministic: ids are md5-derived and edge values hashed, no random().
 --
 -- NEVER run this against a project with real users: it inserts directly into
 -- auth.users. The guard below aborts if any non-example account exists.
@@ -22,7 +22,6 @@ begin
   end if;
 end $$;
 
-select setseed(0.4242);
 set local client_min_messages = warning;
 
 -- ---------------------------------------------------------------------------
@@ -41,7 +40,7 @@ select n,
        lower(f.f || '-' || l.l) as handle,
        case when n <= 34 then 'harvard' else 'meridian' end as home_org,
        case when n % 10 = 0 then 'private' when n % 5 = 0 then 'community' else 'network' end as discoverable,
-       gen_random_uuid() as id
+       md5('pipeline-v1-seed:person:' || n)::uuid as id
 from generate_series(1, 60) n
 join firsts f on f.i = ((n - 1) % 30) + 1
 join lasts l on l.j = ((n * 7 - 1) % 20) + 1;
@@ -135,18 +134,24 @@ end $$;
 -- Relationship edges: mostly inside shared communities, some across.
 -- Comfort 20-100 (10% unrated), consent 50% network / 30% community / 20% private.
 -- ---------------------------------------------------------------------------
+-- Values are hashed from (rater, ratee, salt), not random(), so the edge set does
+-- not depend on row order and every run builds the same graph.
+create function pg_temp.h(a uuid, b uuid, salt text) returns double precision language sql immutable as $$
+  select ('x' || substr(md5(a::text || b::text || salt), 1, 8))::bit(32)::bigint / 4294967296.0 $$;
 insert into app.relationship_edges (rater_id, ratee_id, comfort, closeness, route_consent, hidden_from_routing, source)
 select x.rater, x.ratee,
-       case when random() < 0.1 then null else (20 + floor(random() * 81))::int end,
-       (1 + floor(random() * 5))::int,
-       case when random() < 0.5 then 'network' when random() < 0.6 then 'community' else 'private' end,
-       random() < 0.03,
+       case when pg_temp.h(x.rater, x.ratee, 'unrated') < 0.1 then null
+            else (20 + floor(pg_temp.h(x.rater, x.ratee, 'comfort') * 81))::int end,
+       (1 + floor(pg_temp.h(x.rater, x.ratee, 'closeness') * 5))::int,
+       case when pg_temp.h(x.rater, x.ratee, 'consent') < 0.5 then 'network'
+            when pg_temp.h(x.rater, x.ratee, 'consent') < 0.8 then 'community' else 'private' end,
+       pg_temp.h(x.rater, x.ratee, 'hidden') < 0.03,
        'manual'
 from (
   select distinct on (a.user_id, b.user_id) a.user_id as rater, b.user_id as ratee
   from app.community_members a
   join app.community_members b on b.community_id = a.community_id and b.user_id <> a.user_id
-  where random() < 0.35
+  where pg_temp.h(a.user_id, b.user_id, 'pick') < 0.35
   union
   select a.id, b.id from seed_people a join seed_people b on b.n = ((a.n * 11) % 60) + 1 and b.id <> a.id
 ) x
@@ -183,7 +188,7 @@ begin
     v_routes := api.routes_find(r.target);
     select x into v_route from jsonb_array_elements(v_routes) x where (x ->> 'intermediaries')::int between 1 and 2 limit 1;
     if v_route is null then continue; end if;
-    -- Edges are random, so a requester may already have spent the signup grant.
+    -- A requester may already have spent the signup grant on an earlier intro.
     if (v_route ->> 'price')::int > (select a.balance from app.karma_accounts a
                                      where a.owner_kind = 'user' and a.owner_id = r.requester) then
       continue;
