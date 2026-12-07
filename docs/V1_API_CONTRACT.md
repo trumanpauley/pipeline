@@ -1,4 +1,4 @@
-# Pipeline V1: API contract (v0.1, 2026-12-07)
+# Pipeline V1: API contract (v0.2, 2026-12-07)
 
 This is the **single source of truth** for the interface between the Pipeline V1
 database (`apps/web/supabase/`) and the V1 frontend (`apps/web/src/`). Both sides
@@ -100,7 +100,7 @@ interface KarmaSummary { balance: number; held: number; lifetime_earned: number;
 | `api.community_join` | `p_community_id uuid` | `Community` (open → active; domain → active if a verified email domain matches; request → pending) |
 | `api.community_leave` | `p_community_id uuid` | `void` |
 | `api.community_set_routable` | `p_community_id uuid, p_routable bool` | `void` |
-| `api.community_members` | `p_community_id uuid, p_limit int, p_offset int` | `PublicProfile[]` (members only) |
+| `api.community_members` | `p_community_id uuid, p_limit int default 50, p_offset int default 0` | `PublicProfile[]` (members only) |
 
 ### Relationships (private, D3/D4/D5)
 | RPC | Args | Returns |
@@ -175,3 +175,64 @@ The returned `likelihood_band` buckets `route_p`. **Raw scores never leave the s
 5. `karma_entries` is append-only: no UPDATE or DELETE grants, plus a trigger that raises.
 6. Lifetime earned = the sum of positive `counts_as_earned` entries to the user's account. It never decreases.
 7. Reconciliation: Σ all entries = 0, and the escrow balance = Σ open holds.
+
+---
+
+## 6. Database implementation notes (v0.2, binding)
+
+The database in `apps/web/supabase/` implements §1–§5. These notes pin down
+behaviour that v0.1 left open. Where they extend v0.1, they are marked **(v0.2)**.
+
+### Calling convention
+- Expose only the `api` schema. In supabase-js: `createClient(url, publishableKey, { db: { schema: 'api' } })`, then `supabase.rpc('routes_find', { p_target })`.
+- Every RPC returns `jsonb` (arrays are JSON arrays), except `community_leave`, `community_set_routable` and `relationship_remove`, which return `void`.
+- Errors arrive as PostgREST errors with `code = 'P0001'` and `message` = one of the §1 codes. `details` may hold a short machine hint (e.g. `handle_taken`, `p_message`); never show it raw.
+
+### Onboarding and errors **(v0.2)**
+- Before `profile_upsert`, `profile_me` raises `not_found` (go to onboarding). Every other RPC except `public_config` and `profile_upsert` raises `forbidden`.
+- `profile_upsert`: a handle used by someone else raises `duplicate_request` (details `handle_taken`). Handles are lowercased; `^[a-z0-9-]{3,30}$`. `discoverable` is required. The signup grant is posted once per user (placeholder 100).
+- Intro transitions: a caller who is not a participant gets `not_found` (existence is not revealed); a participant who may not act gets `forbidden`; the wrong status gets `invalid_state`.
+- Anonymous Supabase sessions (`is_anonymous`) are treated as `not_authenticated`.
+
+### Visibility (D4/D5)
+- `discoverable`: `network` = any signed-in user; `community` = users sharing an active community; `private` = nobody (default).
+- `profile_get`, `routes_find` (target) and `relationship_set` (person) answer `not_found`, and `people_search` and `community_members` omit hidden people, so existence is never revealed. `community_members` raises `forbidden` for a caller who is not an active member.
+- `people_search`: `p_query` 2–100 characters, `p_limit` 1–50; excludes the caller.
+- Intro payloads show the requester's and target's public profiles to participants regardless of `discoverable` (D10).
+- `PublicProfile.shared_communities` lists active communities shared with the caller. `Community.my_role` is null unless the caller is active or pending.
+
+### Routes **(v0.2)**
+- A **direct** route (0 intermediaries, `people: []`, price 0) is returned when the caller has an eligible edge to the target. `intro_request` accepts it (no hold).
+- `Route.id` = the first 32 hex characters of sha256(`requester,intermediaries…,target`).
+- `price` = `per_intermediary × intermediaries`, clamped to `[min, max]` from `economy_config`. `new_conversation` is reserved (0). Per-community incentives are paid as a **bonus** from the system account at settlement, never added to the price.
+- `p_limit` 1–10. Overrides: keys must be UUIDs of people the caller has an outgoing edge to (else `forbidden`); values integers 0–100 (else `invalid_input`). A what-if may push a hop below the comfort floor, which removes it.
+- An intermediary at position ≥ 2 must be discoverable to the requester. The first intermediary (the caller's own contact) need not be.
+- `intro_request` re-runs the search with **saved** data only. A route that exists only under what-if overrides, or whose consent changed, raises `consent_required`; the UI should save comfort first and re-fetch routes.
+- Reasons are plain strings: `"Both in <community>"` (communities the caller belongs to), `"Both at <org>"` (orgs the caller belongs to), and, for the caller's own first hop only, a phrase from the caller's own comfort (`"You feel comfortable asking"`). Fallback: `"Connected on Pipeline"`.
+
+### Introductions **(v0.2)**
+- `IntroRequest.next_person`: for the requester, the person currently holding the request while it is open (null once resolved, so a decline never reveals who declined); for an intermediary, the adjacent next person; for the target, null.
+- `IntroRequest.position`: intermediary `{hop: i, of: k}`; requester `{hop: forwards_so_far + 1, of: k + 1}` while open, else null; target null.
+- `IntroRequest.reasons`: the hop reasons for the viewer's own hop (requester → first person; intermediary → next person; target: requester ↔ target shared communities visible to the target).
+- `intro_forward` resets `expires_at` to now + `expiry_hours.per_hop`; `intro_accept` sets it to now + `expiry_hours.confirm` (placeholder 168 h). `p_note` is stored in the audit trail only and is not shown to anyone in v1.
+- `intro_decline`: the current holder while `pending`/`forwarded`, **or the target while `accepted`** (changed their mind before confirming). Full refund, once.
+- `intro_cancel`: requester only, while `pending` with no forward yet.
+- `intro_confirm` is idempotent: a repeat by the target returns the completed request and pays nothing.
+- Settlement: equal split; the remainder goes to the **first** intermediary.
+- One open request per (requester, target) (`duplicate_request`); after a decline or expiry, a retry waits `retry_cooldown_hours` (`rate_limited`); at most `rate_limits.intro_requests_per_day` requests per day (`rate_limited`).
+- Disputes: the **requester** may dispute a `completed` intro; an **intermediary** may dispute an `expired` intro that had been `accepted`. Within `dispute_window_days` of resolution, one dispute per intro (`duplicate_request`). While open, the status is `disputed`; staff resolution (`app.dispute_resolve`) restores the previous status. Upheld on completed: the requester is refunded from the system account and intermediaries' shares are clawed back up to their current balance (lifetime earned is not reduced). Upheld on expired: intermediaries are paid their shares from the system account.
+
+### Organization funding **(v0.2)**
+- `funding_options` lists `personal` (`covers` = min(price, balance)) and one entry per org the caller belongs to whose `org_karma_policies` row is enabled. `covers` = min(price, org balance, remaining per-member cap), or 0 if the price exceeds `max_price_per_request`.
+- `p_funding = 'organization'` requires org membership and an enabled policy (`forbidden`), and fails with `budget_exceeded` past the per-member cap for the period, past `max_price_per_request`, or when the org balance is too low. If the policy lists `eligible_community_ids`, the requester must be an active member of one (`forbidden`); that community becomes the attribution. Refunds return to the org account and free the cap.
+
+### Karma
+- `KarmaSummary.held` = open personally funded holds. `recent` = the last 20 transactions on the caller's account; `id` is the transaction id; `kind` ∈ `grant | hold | refund | settle | bonus | adjustment`.
+
+### Configuration keys added to `economy_config` **(v0.2)**
+`expiry_hours.confirm`, `dispute_window_days`, `rate_limits.intro_requests_per_day`,
+`rate_limits.relationship_writes_per_hour`. `routing_config` holds `w_comfort, w_strength,
+w_trust, w_help, w_karma, karma_cap, bias, hop_penalty, comfort_floor, unknown_comfort,
+max_intermediaries, degree_cap, helpfulness_prior_a/b, band_high, band_medium`. Validation
+rejects `w_karma × karma_cap > 0.2` (the ±0.05 bound). All seeded values are placeholders.
+
