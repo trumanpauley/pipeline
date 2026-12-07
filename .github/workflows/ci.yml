@@ -63,6 +63,17 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           npm run test:db
 
+  v1-db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pipeline V1 database tests (local PostgreSQL 16; nothing is contacted)
+        run: |
+          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          PERF_USERS=2000 bash apps/web/supabase/tests/run.sh
+
   experiment:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
