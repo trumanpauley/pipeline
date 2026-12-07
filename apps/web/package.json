@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:sql": "vitest run src/api/pglite",
-    "preview": "vite preview --port 5191"
+    "preview": "vite preview --port 5191",
+    "test:e2e": "node e2e/preview-journey.mjs && W=390 H=844 TAG=mobile node e2e/preview-journey.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

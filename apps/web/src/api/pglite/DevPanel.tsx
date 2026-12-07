@@ -105,34 +105,29 @@ export function DevPanel({ controls, onClose }: { controls: PreviewControls; onC
 
 let mounted = false;
 
-/** Mounts the panel behind a small floating "Preview" button (bottom-left), outside the app's React tree. */
+/** Mounts the panel outside the app's React tree; the synthetic-preview strip toggles it (`pipeline:devpanel-toggle`). */
 export function mountFloatingDevPanel(controls: PreviewControls) {
   if (mounted || typeof document === 'undefined') return;
   mounted = true;
   const host = document.createElement('div');
   host.id = 'pipeline-devpanel';
-  host.style.cssText = 'position:fixed;left:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;flex-direction:column;align-items:flex-start;gap:8px';
+  host.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(40px + env(safe-area-inset-top));max-width:380px;max-height:calc(100dvh - 56px);overflow:auto;z-index:2147483000';
   document.body.appendChild(host);
   createRoot(host).render(<Floating controls={controls} />);
 }
 
 function Floating({ controls }: { controls: PreviewControls }) {
   const [open, setOpen] = useState(false);
-  // The synthetic-preview strip at the top of every screen has a "Preview tools" button that sends this
-  // event; the floating button is only a fallback on wide screens (it would cover sheets on phones).
   useEffect(() => {
     const t = () => setOpen((o) => !o);
     window.addEventListener('pipeline:devpanel-toggle', t);
     return () => window.removeEventListener('pipeline:devpanel-toggle', t);
   }, []);
-  const narrow = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches;
+  // The synthetic-preview strip's "Preview tools" button is the only way in: a floating button
+  // duplicated it and covered sheets on phones.
   return (
     <>
       {open && <DevPanel controls={controls} onClose={() => setOpen(false)} />}
-      {!narrow && <button type="button" style={{ ...S.btn, background: 'var(--surface, #0f121a)', color: 'var(--text, #f2f5fb)', font: '12px var(--font, system-ui)' }}
-        aria-expanded={open} onClick={() => setOpen((o) => !o)} data-devpanel-toggle>
-        {open ? 'Hide preview tools' : 'Preview tools'}
-      </button>}
     </>
   );
 }

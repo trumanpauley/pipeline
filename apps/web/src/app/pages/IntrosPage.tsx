@@ -10,7 +10,7 @@ import { ApiErrorLine, LoadProblem } from '../ErrorNotice';
 import { errorCopy } from '../errors';
 import { placesOf } from '../routeText';
 
-/** "Why you" chips: non-place reasons as given, then each shared place once (org and community of the same name merge). */
+/** Hop-reason chips: non-place reasons as given, then each shared place once (org and community of the same name merge). */
 const whyChips = (reasons: readonly string[]) =>
   [...reasons.filter((r) => !/^both (in|at) /i.test(r)), ...placesOf(reasons).map((pl) => `Both in ${pl}`)];
 
@@ -144,7 +144,8 @@ function IntroDetail({ intro: i, canAct }: { intro: IntroRequest; canAct: boolea
         <PeoplePair a={i.requester} b={i.target} />
         <div className="section"><h3 className="micro">Message from {req}</h3><p className="message">{i.message}</p></div>
         {i.reasons.length > 0 && <div className="section">
-          <h3 className="micro">Why you</h3>
+          {/* Contract §6: for a go-between, reasons describe their own hop to the next person (their own comfort included). */}
+          <h3 className="micro">{next ? `You and ${firstName(next.display_name)}` : 'Why you'}</h3>
           <div className="reasons">{whyChips(i.reasons).map((r) => <span key={r} className="chip">{r}</span>)}</div>
         </div>}
         {canAct && open && next && (
