@@ -715,7 +715,7 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
 .ropt:hover { background: var(--surface-2); border-color: var(--line-strong); }
 .ropt.is-on { border-color: rgba(61, 139, 255, 0.75); background: rgba(61, 139, 255, 0.08); }
 .ropt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ropt-hops { grid-area: hops; display: inline-flex; align-items: center; }
+.ropt-hops { grid-area: hops; display: inline-flex; align-items: center; min-width: var(--hop-w, 0); }
 .ropt-hop { display: inline-flex; align-items: center; }
 .ropt-hops .avatar { border-color: var(--surface); }
 .ropt-line { width: 10px; height: 2px; background: var(--line-strong); flex: none; transition: background-color 0.15s var(--ease); }
@@ -724,8 +724,8 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
 .ropt.is-on .ropt-line, .ropt.is-on .ropt-end { background: var(--bolt); }
 .ropt.is-on .ropt-end.is-target { background: transparent; box-shadow: inset 0 0 0 2px var(--bolt); }
 .ropt-body { display: contents; }
-.ropt-who { grid-area: who; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ropt-who strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ropt-who { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.ropt-who strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ropt-rec { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-hi); background: rgba(142, 164, 245, 0.14); padding: 1px 8px; border-radius: 999px; }
 .ropt-why { grid-area: why; font-size: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ropt.is-on .ropt-why { color: var(--text-2); }

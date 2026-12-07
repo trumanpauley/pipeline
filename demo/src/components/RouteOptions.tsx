@@ -22,6 +22,8 @@ export function RouteOptions({ routes, active, onPick, onPreview, label }: {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const keys = routes.map(routeKey);
   const at = Math.max(0, keys.indexOf(active ?? ''));
+  // Every option's hop strip gets the width of the longest one, so names and reasons line up in a column.
+  const widest = Math.max(0, ...routes.map((r) => middleOf(r.path).length));
 
   const onKey = (e: KeyboardEvent, i: number) => {
     const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
@@ -34,7 +36,8 @@ export function RouteOptions({ routes, active, onPick, onPreview, label }: {
   };
 
   return (
-    <div className="ropts" role="radiogroup" aria-label={label} onMouseLeave={() => onPreview(null)}>
+    <div className="ropts" role="radiogroup" aria-label={label} onMouseLeave={() => onPreview(null)}
+      style={{ ['--hop-w' as string]: `${26 + 36 * widest}px` }}>
       {routes.map((r, i) => {
         const key = keys[i];
         const on = i === at;
