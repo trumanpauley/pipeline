@@ -717,3 +717,23 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
 .search-graph.is-ent .graph { flex: none; height: clamp(190px, 34dvh, 300px); position: sticky; top: 0; z-index: 4; background: var(--surface); border-bottom: 1px solid var(--line); }
 .search-graph.is-ent .route-card { flex: none; }
 @media (max-width: 820px) { .search-graph.is-ent { max-height: 84dvh; } }
+
+/* ---------- touch targets (DESIGN.md §9) ----------
+   Small controls keep their look; an invisible pseudo-element extends each hit area to at least 44×44px. */
+@media (pointer: coarse), (max-width: 700px) {
+  :where(.tip-btn, .why-btn, .priv-link, .mini, .alt-profile, .alt-btn, .demo-btn, .link, .chip, .icon-btn, .rel-name, .btn.compact, .seg button, .mode-seg button, .karma-chip) { position: relative; }
+  :where(.tip-btn, .why-btn, .priv-link, .mini, .alt-profile, .alt-btn, .demo-btn, .link, .chip, .icon-btn, .rel-name, .btn.compact, .seg button, .mode-seg button, .karma-chip)::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+}
+
+/* ---------- mobile chrome never covers content (DESIGN.md §5, §10) ----------
+   The demo pill and Demo button float at the bottom, so pages reserve room for them to scroll clear. While the
+   tour offer is showing it docks just above them, one line tall, and the page reserves room for it too. */
+@media (max-width: 700px) {
+  .proto { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  body:has(.welcome) .proto { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+  .welcome { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 40px); padding: 8px 6px 8px 10px; border-radius: 16px; }
+  .welcome .fine { display: none; }
+  .welcome-ico { width: 32px; height: 32px; border-radius: 10px; }
+}
