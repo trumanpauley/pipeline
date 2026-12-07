@@ -1,6 +1,6 @@
-import { ENTERPRISE } from '../../lib/mode';
+import { ENTERPRISE, MODE, type DemoMode } from '../../lib/mode';
 import { SCRIPTED_QUERY } from '../../data/enterprise';
-import { AltRoutes } from '../../components/AltRoutes';
+import { RouteOptions } from '../../components/RouteOptions';
 import { Relationships } from '../../components/Relationships';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Glyph, Icon, Sheet } from '../../components/bits';
@@ -9,18 +9,36 @@ import { ComfortSheet } from '../../components/ComfortSheet';
 import { ProfileSheet } from './ProfileSheet';
 import { CtaLabel, IntroStatusCard, MembershipSwitch, Reassure, useCanAfford } from '../../components/IntroEconomy';
 import { IntroSheet } from '../../components/IntroSheet';
-import { ECONOMY, introPrice } from '../../data/economy';
 import { InfoTip } from '../../components/Hint';
-import { NetworkGraph, pipeLabel, routePipelineIds } from '../../components/NetworkGraph';
+import { NetworkGraph } from '../../components/NetworkGraph';
 import { JOHN_ID, PEOPLE, PEOPLE_BY_ID, subtitle } from '../../data/people';
 import { OPPORTUNITIES, PIPELINES, PIPELINES_BY_ID, memberCount, membersOf } from '../../data/pipelines';
 import { explainRoute } from '../../data/explain';
 import { mutualCount, routesTo, sharedPipelines } from '../../data/graph';
+import { activeRouteKey, askFor, middleOf, pickRouteOptions, pipeLabel, routeKey, type RoutePick } from '../../data/routeOptions';
 import { useStore } from '../../lib/store';
 import { useTour } from '../../lib/tour';
 import { navigate } from '../../lib/router';
 
 const first = (n: string) => n.replace(/^(Dr\.|Prof\.)\s+/, '').split(' ')[0];
+
+/** What differs between the two demos in the route panel. */
+const ROUTE_PANEL: Record<DemoMode, {
+  /** Show how each pair on the active route knows each other (the enterprise relationship cards). */
+  hopDetails: boolean;
+  /** The note shown when a private comfort update changes the recommended route. */
+  recalculated: (who: string) => string;
+}> = {
+  university: {
+    hopDetails: false,
+    recalculated: (who) => `Route updated: ${who} is now your best way in.`,
+  },
+  enterprise: {
+    hopDetails: true,
+    recalculated: (who) => `Route recalculated: ${who} is now your strongest match.`,
+  },
+};
+const PANEL = ROUTE_PANEL[MODE];
 
 export function SearchOverlay({
   onClose, onPerson, initialQuery = '',
@@ -34,13 +52,13 @@ export function SearchOverlay({
   const [rating, setRating] = useState<string | null>(null);
   const [introFor, setIntroFor] = useState<{ via: string[]; mode: 'intro' | 'message' } | null>(null);
   const [foundKey, setFoundKey] = useState<string | null>(null);
-  const [routeIdx, setRouteIdx] = useState(0);
-  const [altOpen, setAltOpen] = useState(false);
+  const [pick, setPick] = useState<RoutePick | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [fading, setFading] = useState(false);
-  // Enterprise: profiles open on top of the search, so the route is still here when you come back.
+  // Profiles open on top of the search, so the route is still here when you come back.
   const [viewing, setViewing] = useState<string | null>(null);
-  // The comfort ratings the route list is built from. While a profile or rating sheet covers the map, new ratings wait,
-  // then the route is recalculated in view (fade out, then the discovery animation replays).
+  // The comfort ratings the routes are ranked with. While a profile or rating sheet covers the map, new ratings wait,
+  // then the routes are recalculated in view (fade out, then the discovery animation replays).
   const [applied, setApplied] = useState(comfort);
   const [recalc, setRecalc] = useState<string | null>(null);
   const term = q.trim().toLowerCase();
@@ -79,51 +97,52 @@ export function SearchOverlay({
   // Each new search lights up the best route to its top result.
   const defaultId = people[0]?.id ?? opps[0]?.by ?? null;
   useEffect(() => { setTarget(defaultId); setSelected(defaultId); }, [defaultId]);
-  useEffect(() => setWhy(false), [target]);
+  useEffect(() => { setWhy(false); setPick(null); setPreview(null); setRecalc(null); }, [target]);
 
-  const ratings = ENTERPRISE ? applied : comfort;
-  const routes = useMemo(() => (target ? routesTo(target, ratings) : []), [target, ratings]);
+  const routes = useMemo(() => (target ? routesTo(target, applied) : []), [target, applied]);
+  // The recommendation plus up to two alternates through different people, all visible at once.
+  const options = useMemo(() => pickRouteOptions(routes), [routes]);
   const covered = !!viewing || !!rating;
   useEffect(() => {
-    if (!ENTERPRISE || covered || applied === comfort) return;
+    if (covered || applied === comfort) return;
     const before = target ? routesTo(target, applied)[0] : undefined;
     const after = target ? routesTo(target, comfort)[0] : undefined;
     const changed = !!before && !!after && before.path.join('>') !== after.path.join('>');
     setFading(changed);
     const t = window.setTimeout(() => {
       setApplied(comfort); setFading(false);
-      setRecalc(changed && after ? `Route recalculated: ${after.path.slice(1, -1).map((m) => PEOPLE_BY_ID[m].name.split(' ')[0]).join(' and ')} is now your strongest match.` : null);
+      const who = after ? middleOf(after.path).map((m) => first(PEOPLE_BY_ID[m].name)).join(' and ') || 'Messaging directly' : '';
+      setRecalc(changed && after ? PANEL.recalculated(who) : null);
     }, changed ? 320 : 0);
     return () => { window.clearTimeout(t); setFading(false); };
   }, [covered, comfort, applied, target]);
-  useEffect(() => setRecalc(null), [target]);
-  useEffect(() => { setRouteIdx(0); setAltOpen(false); }, [target, routes]);
-  const route = routes[ENTERPRISE ? Math.min(routeIdx, Math.max(0, routes.length - 1)) : 0];
-  // Only the chosen route is drawn and lit: switching routes recalculates the path, like Maps.
-  const shown = useMemo(() => (route ? [route] : []), [route]);
-  const switchRoute = (i: number) => {
-    setAltOpen(false); setRecalc(null); setFading(true);
-    window.setTimeout(() => { setRouteIdx(i); setFading(false); }, 280);
+
+  // The active route: the visitor's pick while the ranking stands, otherwise the recommendation.
+  const activeKey = activeRouteKey(options, pick);
+  const route = options.find((o) => routeKey(o) === activeKey);
+  const pickRoute = (key: string) => {
+    if (!options.length) return;
+    setPick({ key, top: routeKey(options[0]) });
+    setRecalc(null);
   };
-  const reasons = useMemo(() => explainRoute(route ? [route] : [], ratings), [route, ratings]);
+  const reasons = useMemo(() => explainRoute(route ? [route] : [], applied), [route, applied]);
   const sel = selected ? PEOPLE_BY_ID[selected] : null;
   const onPath = !!(route && selected && route.path.includes(selected));
-  const chips = useMemo(() => route
-    ? routePipelineIds(route.path).filter((x): x is string => !!x).map(pipeLabel) : [], [route]);
 
-  const pick = (id: string) => { if (id === selected && id === target) return onPerson(id); setTarget(id); setSelected(id); };
-  // "Connection found!" lands once the route has finished drawing; the introduction option follows it.
-  const routeKey = target && route ? `${target}:${route.path.join('>')}` : null;
-  const found = !!routeKey && foundKey === routeKey;
-  const chain = route && route.path.length > 2 ? route.path.slice(1, -1) : [];
-  const price = route ? introPrice(route.path) : 0;
+  const pickPerson = (id: string) => { if (id === selected && id === target) return onPerson(id); setTarget(id); setSelected(id); };
+  // "Connection found!" lands once the routes have finished drawing; choosing between them does not replay it.
+  const revealKey = target && options.length ? `${target}:${options.map(routeKey).join('|')}` : null;
+  const found = !!revealKey && foundKey === revealKey;
+  const ask = route ? askFor(route) : null;
+  const chain = route ? middleOf(route.path) : [];
+  const price = ask?.price ?? 0;
   const afford = useCanAfford(price);
-  const msgPrice = ECONOMY.prices.newConversation;
-  const msgAfford = useCanAfford(msgPrice);
   const latest = target ? requests.find((r) => r.target === target && r.kind === (chain.length ? 'intro' : 'message')) : undefined;
   const reopen = !latest || latest.status === 'declined' || latest.status === 'expired';
   const canRequest = chain.length > 0 && reopen;
-  const canMessage = chain.length === 0 && reopen;
+  const canMessage = !!route && chain.length === 0 && reopen;
+  const tName = target ? first(PEOPLE_BY_ID[target].name) : '';
+  const onTarget = !!route && selected === target;
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Search">
@@ -134,101 +153,7 @@ export function SearchOverlay({
         <InfoTip id="search" />
         <button className="link" onClick={onClose}>Close</button>
       </div>
-      <div className="search-body">
-        <div className={`search-graph ${fading ? 'is-fading' : ''} ${ENTERPRISE ? 'is-ent' : ''}`}>
-          <NetworkGraph target={target} routes={ENTERPRISE ? shown : routes} selected={selected} onSelect={(id) => { setSelected(id); }}
-            onRevealed={() => { setFoundKey(routeKey); tour.emit('routeRevealed'); }} />
-          <div className="route-card" aria-live="polite">
-            {!target || !sel ? (
-              <p className="route-idle"><Icon name="network" size={16} /> Your network. Search a person, company, or industry and a route lights up.</p>
-            ) : (
-              <>
-                <div className="route-who">
-                  <Avatar person={sel} size={38} />
-                  <span><span className="namerow"><strong>{sel.name}</strong><KarmaMark person={sel.id} /></span><span className="fine">{subtitle(sel)}</span></span>
-                </div>
-                {route && selected === target && (found
-                  ? (
-                    <div className="found" key={routeKey} role="status">
-                      <span className="found-ico"><Icon name="spark" size={16} /></span>
-                      <strong>Connection found!</strong>
-                      <span className="fine">{route.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>
-                    </div>
-                  )
-                  : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
-                {ENTERPRISE && recalc && found && selected === target && <p className="recalc" role="status"><Icon name="spark" size={14} /> {recalc}</p>}
-                {route && selected === target && (
-                  <p className="route-path">
-                    <Icon name="route" size={15} />
-                    {route.path.map((id) => (id === JOHN_ID ? 'You' : first(PEOPLE_BY_ID[id].name))).join(' → ')}
-                    {chips.length > 0 && <span className="fine inline"> · through {chips.join(' and ')}</span>}
-                  </p>
-                )}
-                {ENTERPRISE && route && selected === target && found && route.path.length > 2 && (
-                  <Relationships path={route.path} onPerson={(id) => setViewing(id)} />
-                )}
-                {route && selected === target && (
-                  <>
-                    <button className="why-btn" onClick={() => setWhy((w) => !w)} aria-expanded={why}>
-                      <Icon name="help" size={14} /> Why this route?
-                    </button>
-                    {why && (
-                      <ul className="why-list fade-up">
-                        {reasons.map((r) => <li key={r}>{r}</li>)}
-                      </ul>
-                    )}
-                  </>
-                )}
-                {selected !== target && onPath && <p className="route-path"><Icon name="route" size={15} /> Can introduce you to {first(PEOPLE_BY_ID[target].name)}</p>}
-                {selected !== target && !onPath && selected !== JOHN_ID && <p className="route-path"><Icon name="users" size={15} /> {sharedPipelines(JOHN_ID, selected!).map(pipeLabel).slice(0, 2).join(', ') || 'In your wider network'}</p>}
-                {ENTERPRISE && selected === target && found && route && routes.length > 1 && (
-                  <>
-                    <button className="alt-btn fade-up" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
-                      <Icon name="arrow" size={13} /> View other routes ({routes.length - 1})
-                    </button>
-                    {altOpen && <AltRoutes routes={routes} active={Math.min(routeIdx, routes.length - 1)} onPick={switchRoute} onProfile={setViewing} />}
-                  </>
-                )}
-                {selected === target && found && route && (
-                  <div className="cta-block fade-up">
-                    {latest && <IntroStatusCard id={latest.id} compact />}
-                    {canRequest && (
-                      <>
-                        <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor({ via: chain, mode: 'intro' })}>
-                          <CtaLabel label="Request introduction" price={price} />
-                        </button>
-                        <Reassure price={price} />
-                      </>
-                    )}
-                    {canMessage && (
-                      <>
-                        <button className="btn btn-primary cta" disabled={!msgAfford} onClick={() => setIntroFor({ via: [target!], mode: 'message' })}>
-                          <CtaLabel label="Send message" price={msgPrice} />
-                        </button>
-                        <Reassure price={msgPrice} kind="message" />
-                      </>
-                    )}
-                  </div>
-                )}
-                <div className="row route-actions">
-                  {selected !== target && onPath && (
-                    <button className="btn btn-primary compact" onClick={() => onPerson(target, selected)}>Ask {first(sel.name)} to introduce you</button>
-                  )}
-                  {selected !== target && !onPath && selected !== JOHN_ID && (
-                    <button className="btn btn-primary compact" onClick={() => { setTarget(selected); }}>Show route</button>
-                  )}
-                  {selected !== JOHN_ID && <button className="btn btn-secondary compact" onClick={() => onPerson(sel.id)}>View profile</button>}
-                </div>
-                {selected !== JOHN_ID && (
-                  <button className="priv-link" onClick={() => setRating(selected)}>
-                    <Icon name="lock" size={13} /> Your private comfort with {first(sel.name)}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
+      <div className={`search-body ${target ? 'has-target' : ''}`}>
         <div className="search-results">
           {found && <MembershipSwitch />}
           {!term && (
@@ -253,7 +178,7 @@ export function SearchOverlay({
             <section className="stack-s">
               <p className="eyebrow">People</p>
               {people.map((p) => (
-                <button key={p.id} className={`result ${p.id === target ? 'is-sel' : ''}`} onClick={() => pick(p.id)} aria-pressed={p.id === target}>
+                <button key={p.id} className={`result ${p.id === target ? 'is-sel' : ''}`} onClick={() => pickPerson(p.id)} aria-pressed={p.id === target}>
                   <Avatar person={p} size={40} />
                   <span><span className="namerow"><strong>{p.name}</strong><KarmaMark person={p.id} /></span><span className="fine">{subtitle(p)}</span></span>
                   <span className="fine result-meta">{p.bond > 0 ? 'Direct connection' : `${mutualCount(p.id)} mutual`}</span>
@@ -265,7 +190,7 @@ export function SearchOverlay({
             <section className="stack-s">
               <p className="eyebrow">Opportunities</p>
               {opps.map((o) => (
-                <button key={o.id} className="result" onClick={() => pick(o.by)}>
+                <button key={o.id} className="result" onClick={() => pickPerson(o.by)}>
                   <span className="result-glyph opp-ico"><Icon name="briefcase" size={20} /></span>
                   <span><strong>{o.title}</strong><span className="fine">{o.org} · via {first(PEOPLE_BY_ID[o.by].name)}</span></span>
                 </button>
@@ -273,6 +198,93 @@ export function SearchOverlay({
             </section>
           )}
           {term && !people.length && !pipes.length && !opps.length && <p className="muted">No matches in this fictional network.</p>}
+        </div>
+
+        <div className={`search-map ${fading ? 'is-fading' : ''}`}>
+          <NetworkGraph target={target} routes={options} active={activeKey} preview={preview} selected={selected} onSelect={(id) => { setSelected(id); }}
+            onRevealed={() => { setFoundKey(revealKey); tour.emit('routeRevealed'); }} />
+        </div>
+
+        <div className="route-panel">
+          {!target || !sel ? (
+            <p className="route-idle"><Icon name="network" size={16} /> Your network. Search a person, company, or industry and a route lights up.</p>
+          ) : (
+            <>
+              <div className="route-who">
+                <Avatar person={sel} size={38} />
+                <span><span className="namerow"><strong>{sel.name}</strong><KarmaMark person={sel.id} /></span><span className="fine">{subtitle(sel)}</span></span>
+              </div>
+              {onTarget && (found
+                ? (
+                  <div className="found" key={revealKey} role="status">
+                    <span className="found-ico"><Icon name="spark" size={16} /></span>
+                    <strong>Connection found!</strong>
+                    <span className="fine">{options.length > 1 ? `${options.length} routes to ${tName}` : route!.path.length === 2 ? 'You are directly connected' : `${chain.length} ${chain.length === 1 ? 'introduction' : 'introductions'} away`}</span>
+                  </div>
+                )
+                : <p className="finding"><Icon name="search" size={14} /> Searching your network <em>Free</em></p>)}
+              {recalc && found && onTarget && <p className="recalc" role="status"><Icon name="spark" size={14} /> {recalc}</p>}
+              {onTarget && found && (
+                <section className="route-choose" aria-labelledby="ropts-title">
+                  <h3 className="ropts-title" id="ropts-title">{options.length > 1 ? 'Choose a route' : 'Your route'}</h3>
+                  <RouteOptions routes={options} active={activeKey} onPick={pickRoute} onPreview={setPreview} label={`Routes to ${tName}`} />
+                  <p className="sr-only" aria-live="polite">{route && `Selected: ${chain.length ? `through ${chain.map((m) => PEOPLE_BY_ID[m].name).join(' and ')}` : 'direct message'}.`}</p>
+                </section>
+              )}
+              {onTarget && found && (
+                <div className="cta-block fade-up">
+                  {latest && <IntroStatusCard id={latest.id} compact />}
+                  {canRequest && (
+                    <>
+                      <button className="btn btn-primary cta" data-tour="intro-cta" disabled={!afford} onClick={() => setIntroFor({ via: chain, mode: 'intro' })}>
+                        <CtaLabel label="Request introduction" price={price} />
+                      </button>
+                      <Reassure price={price} />
+                    </>
+                  )}
+                  {canMessage && (
+                    <>
+                      <button className="btn btn-primary cta" disabled={!afford} onClick={() => setIntroFor({ via: [target!], mode: 'message' })}>
+                        <CtaLabel label="Send message" price={price} />
+                      </button>
+                      <Reassure price={price} kind="message" />
+                    </>
+                  )}
+                </div>
+              )}
+              {PANEL.hopDetails && onTarget && found && route!.path.length > 2 && (
+                <Relationships key={activeKey} path={route!.path} onPerson={(id) => setViewing(id)} />
+              )}
+              {onTarget && found && (
+                <>
+                  <button className="why-btn" onClick={() => setWhy((w) => !w)} aria-expanded={why}>
+                    <Icon name="help" size={14} /> Why this route?
+                  </button>
+                  {why && (
+                    <ul className="why-list fade-up">
+                      {reasons.map((r) => <li key={r}>{r}</li>)}
+                    </ul>
+                  )}
+                </>
+              )}
+              {selected !== target && onPath && <p className="route-path"><Icon name="route" size={15} /> Can introduce you to {tName}</p>}
+              {selected !== target && !onPath && selected !== JOHN_ID && <p className="route-path"><Icon name="users" size={15} /> {sharedPipelines(JOHN_ID, selected!).map(pipeLabel).slice(0, 2).join(', ') || 'In your wider network'}</p>}
+              <div className="row route-actions">
+                {selected !== target && onPath && (
+                  <button className="btn btn-primary compact" onClick={() => onPerson(target, selected)}>Ask {first(sel.name)} to introduce you</button>
+                )}
+                {selected !== target && !onPath && selected !== JOHN_ID && (
+                  <button className="btn btn-primary compact" onClick={() => { setTarget(selected); }}>Show route</button>
+                )}
+                {selected !== JOHN_ID && <button className="btn btn-secondary compact" onClick={() => onPerson(sel.id)}>View profile</button>}
+              </div>
+              {selected !== JOHN_ID && (
+                <button className="priv-link" onClick={() => setRating(selected)}>
+                  <Icon name="lock" size={13} /> Your private comfort with {first(sel.name)}
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
       {introFor && target && <IntroSheet target={target} via={introFor.via} mode={introFor.mode} onClose={() => setIntroFor(null)} />}
