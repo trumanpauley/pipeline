@@ -1,0 +1,55 @@
+# Pipeline CI: apps/web and its database: unit, PGlite SQL, parity, e2e preview journey, local-Postgres DB suite.
+# Runs on pull requests and on pushes to main and claude/** branches.
+# It never deploys and never contacts a real Supabase project (all databases are local).
+name: CI · Pipeline V1
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  v1-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test   # includes the PGlite SQL integration, contract and parity tests (npm run test:sql)
+      - name: Build (supabase; placeholder values, nothing is contacted)
+        run: npm run build
+        env: { VITE_BACKEND: supabase }
+      - name: Synthetic SQL preview build
+        run: npm run build:preview
+      - name: End-to-end journey in Chromium (preview build; three synthetic identities; desktop and mobile)
+        run: |
+          npm install --no-save playwright && npx playwright install --with-deps chromium
+          (npx vite preview --port 5191 --strictPort &) && npx --yes wait-on -t 60000 http://localhost:5191
+          npm run test:e2e
+      - name: The build guard refuses a synthetic production build
+        run: "! VERCEL_ENV=production VITE_BACKEND=sql-preview VITE_ALLOW_SYNTHETIC=1 npx vite build"
+      - name: vercel.json parses
+        run: node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8'))"
+
+  v1-db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pipeline V1 database tests (local PostgreSQL 16; nothing is contacted)
+        run: |
+          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          PERF_USERS=2000 bash apps/web/supabase/tests/run.sh
