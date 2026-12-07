@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { RouteHop } from '../api/types';
-import { firstName, initials } from '../lib/hooks';
+import { firstName, initials, prefersReducedMotion } from '../lib/hooks';
+import { hopPlaces } from '../app/routeText';
 
 /**
  * The network map canvas (DESIGN §7). Pure SVG, adapted from demo/NetworkGraph:
@@ -9,6 +10,12 @@ import { firstName, initials } from '../lib/hooks';
  *   and its alternates. The selected route is the only glowing element (2px bolt blue); alternates are
  *   1.5px periwinkle at 50%, rising to full on hover. Edge pills name the shared community, route edges only.
  * Comfort and strength are never drawn. Every node is focusable, and the panel carries the text equivalent.
+ *
+ * Discovery motion (DESIGN §8, "Route discovery"): while routes load, You and the target are shown with a
+ * dashed probe between them. When routes arrive, every route draws outward from You one hop at a time
+ * (HOP_MS per hop), each intermediary appearing as the line reaches them, and a bolt-blue head travels the
+ * selected route. It plays once per target per session (StrictMode- and re-render-safe) and never under
+ * prefers-reduced-motion, where routes appear fully drawn.
  */
 
 export interface MapPerson { id: string; display_name: string }
@@ -18,7 +25,11 @@ type Role = 'you' | 'target' | 'via' | 'bg';
 interface N { id: string; name: string; full?: string; x: number; y: number; r: number; role: Role; delay: number }
 interface E { key: string; d: string; routes: string[]; kind: 'route' | 'bg'; delay: number; mid: { x: number; y: number }; pill: string | null }
 
-const HOP_MS = 520;
+export const HOP_MS = 400;
+const BASE_MS = 120;
+/** When each target's routes were first drawn this session. Module scope, so remounts and re-renders never replay it. */
+const drawnAt = new Map<string, number>();
+const totalMs = (hops: number) => BASE_MS + hops * HOP_MS + 350;
 const LANES = [0, -0.6, 0.6, -0.92, 0.92];
 
 function curve(ax: number, ay: number, bx: number, by: number, bend: number) {
@@ -27,12 +38,6 @@ function curve(ax: number, ay: number, bx: number, by: number, bend: number) {
   return { d: `M${ax.toFixed(1)} ${ay.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`, mid: { x: 0.25 * ax + 0.5 * cx + 0.25 * bx, y: 0.25 * ay + 0.5 * cy + 0.25 * by } };
 }
 const hash01 = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return ((x >>> 0) % 10000) / 10000; };
-export const communityFromReason = (r: string | undefined) => (r ? (/^both in (.+)$/i.exec(r)?.[1] ?? null) : null);
-/** The first shared community among a hop's reasons (the first reason may be the viewer's own comfort phrase). */
-export const communityOf = (reasons: string[] | undefined): string | null => {
-  for (const r of reasons ?? []) { const c = communityFromReason(r); if (c) return c; }
-  return null;
-};
 
 function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, routes: MapRoute[], bg: MapPerson[]) {
   const portrait = w < 560 ? h > w * 0.9 : h > w * 1.35;
@@ -69,15 +74,16 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
       const lane = LANES[ri] ?? 0;
       const u = (i + 1) / (k + 1);
       const wobble = k > 1 && ri === 0 ? (i % 2 ? 0.16 : -0.16) : 0;
-      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), full: p.display_name, ...at(u, lane + wobble), r: 16, role: 'via', delay: 200 + (i + 1) * HOP_MS });
+      nodes.set(p.id, { id: p.id, name: firstName(p.display_name), full: p.display_name, ...at(u, lane + wobble), r: 16, role: 'via', delay: BASE_MS + (i + 1) * HOP_MS - 90 });
     });
   });
-  const longest = Math.max(1, ...shown.map((r) => r.people.length));
-  nodes.set(target.id, { id: target.id, name: firstName(target.display_name), full: target.display_name, ...at(1, 0), r: 20, role: 'target', delay: 200 + (longest + 1) * HOP_MS });
+  // The destination is known before any route is: it is on the map from the start, like a pin.
+  nodes.set(target.id, { id: target.id, name: firstName(target.display_name), full: target.display_name, ...at(1, 0), r: 20, role: 'target', delay: 0 });
 
   const byKey = new Map<string, E>();
   shown.forEach((r, ri) => {
     const seq = [you.id, ...r.people.map((p) => p.id), target.id];
+    const places = hopPlaces(r.hops);
     seq.slice(1).forEach((b, i) => {
       const a = seq[i];
       const key = `${a}>${b}`;
@@ -87,7 +93,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
       // A direct route (no intermediaries) arcs clear of the lane-0 route unless it is itself the recommended one.
       const bend = r.people.length === 0 && ri > 0 ? 0.3 : (ri === 0 ? 0.05 : 0.09) * (i % 2 ? -1 : 1);
       const c = curve(A.x, A.y, B.x, B.y, bend);
-      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: 200 + i * HOP_MS, mid: c.mid, pill: communityOf(r.hops[i]?.reasons) };
+      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: BASE_MS + i * HOP_MS, mid: c.mid, pill: places[i] ?? null };
       byKey.set(key, e);
       edges.push(e);
     });
@@ -113,7 +119,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
 
 const dly = (ms: number): CSSProperties => ({ ['--d' as string]: `${ms}ms` });
 
-export function NetworkMap({ you, target = null, routes = [], selectedRouteId = null, hoverRouteId = null, background, onSelectRoute, onSelectPerson, label, decorative = false }: {
+export function NetworkMap({ you, target = null, routes = [], selectedRouteId = null, hoverRouteId = null, background, onSelectRoute, onSelectPerson, label, decorative = false, searching = false }: {
   you: MapPerson;
   target?: MapPerson | null;
   routes?: MapRoute[];
@@ -125,6 +131,8 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
   label: string;
   /** Illustration only: hidden from assistive tech and not focusable. */
   decorative?: boolean;
+  /** Routes are being calculated: show the probe between You and the target. */
+  searching?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -139,13 +147,24 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
     return () => ro.disconnect();
   }, []);
 
-  // The route draws hop by hop once, when first shown; after that, changes appear without replaying.
-  const [settled, setSettled] = useState(false);
+  // The routes draw hop by hop once per target per session; after that, changes appear without replaying.
+  const drawKey = decorative ? null : target ? (routes.length ? `t:${target.id}` : null) : `ego:${background.length > 0}`;
+  const longest = Math.max(1, ...routes.slice(0, 4).map((r) => r.people.length + 1));
+  const [, rerender] = useState(0);
+  const t0 = Date.now();
+  let started: number | null = null;
+  if (drawKey && !prefersReducedMotion()) {
+    if (!drawnAt.has(drawKey)) drawnAt.set(drawKey, t0); // idempotent, so a StrictMode double render is harmless
+    started = drawnAt.get(drawKey)!;
+  }
+  const span = target ? totalMs(longest) : 1400;
+  const animating = decorative || (started !== null && t0 - started < span);
   useEffect(() => {
-    setSettled(false);
-    const t = window.setTimeout(() => setSettled(true), 2800);
+    if (!animating || decorative || started === null) return;
+    const t = window.setTimeout(() => rerender((n) => n + 1), Math.max(0, started + span - Date.now()) + 20);
     return () => window.clearTimeout(t);
-  }, [target?.id]);
+  }, [animating, decorative, started, span]);
+  const settled = !animating;
 
   const g = useMemo(() => (size.w > 60 && size.h > 60 ? layout(size.w, size.h, you, target, routes, background) : null), [size.w, size.h, you, target, routes, background]);
   const selected = selectedRouteId ?? routes[0]?.id ?? null;
@@ -162,8 +181,19 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
     <div ref={wrap} className="map">
       <div className="map-grid" aria-hidden="true" />
       {g && (
-        <svg key={target?.id ?? 'ego'} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className={`map-svg ${settled ? 'is-settled' : ''}`} role={decorative ? undefined : 'group'} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined}>
+        <svg key={target?.id ?? 'ego'} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className={`map-svg ${settled ? 'is-settled' : 'is-drawing'}`} style={{ ['--hop' as string]: `${HOP_MS}ms` }} role={decorative ? undefined : 'group'} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined}>
           <g>{g.edges.filter((e) => e.kind === 'bg').map((e) => <path key={e.key} d={e.d} pathLength={1} className="m-edge m-bgedge" style={dly(e.delay)} />)}</g>
+          {searching && target && !routes.length && (() => {
+            const a = g.nodes.find((n) => n.id === you.id), b = g.nodes.find((n) => n.id === target.id);
+            if (!a || !b) return null;
+            return (
+              <g className="m-probe" aria-hidden="true">
+                <path d={`M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${b.x.toFixed(1)} ${b.y.toFixed(1)}`} />
+                <circle cx={a.x} cy={a.y} r={a.r} className="m-sonar" />
+                <circle cx={a.x} cy={a.y} r={a.r} className="m-sonar m-sonar-2" />
+              </g>
+            );
+          })()}
           <g>{g.edges.filter((e) => e.kind === 'route' && !(selected && e.routes.includes(selected))).map((e) => (
             <path key={e.key} d={e.d} pathLength={1} className={`m-edge m-alt ${hoverRouteId && e.routes.includes(hoverRouteId) ? 'is-hover' : ''}`} style={dly(e.delay)}
               onClick={() => onSelectRoute?.(e.routes[0])} />
@@ -172,6 +202,12 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
             <g key={`${e.key}-sel`}>
               <path d={e.d} pathLength={1} className="m-edge m-glow" style={dly(e.delay)} />
               <path d={e.d} pathLength={1} className="m-edge m-main" style={dly(e.delay)} />
+              {!settled && !decorative && (
+                <circle r={3.5} className="m-head" opacity={0}>
+                  <animateMotion dur={`${HOP_MS}ms`} begin={`${e.delay}ms`} fill="freeze" path={e.d} />
+                  <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.8;1" dur={`${HOP_MS}ms`} begin={`${e.delay}ms`} fill="freeze" />
+                </circle>
+              )}
             </g>
           ))}</g>
           {[...g.nodes].sort((a, b) => Number(a.role !== 'bg') - Number(b.role !== 'bg') || Number(inSelected(a.id)) - Number(inSelected(b.id))).map((n) => {
