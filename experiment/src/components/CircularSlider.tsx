@@ -8,6 +8,7 @@ const C = SIZE / 2;
 const R = 128;
 const GRAB_RADIUS = 40; // generous touch target around the node
 const MAX_STEP = 25; // ignore pointer jumps larger than this (in %) between two moves
+const CIRCUMFERENCE = 2 * Math.PI * R;
 
 const pointOnCircle = (pct: number) => {
   const a = (pct / 100) * 2 * Math.PI;
@@ -115,18 +116,24 @@ export function CircularSlider({
           onPointerCancel={endDrag}
           aria-hidden="true"
         >
+          {/* The muted, unfilled track: always the full circle, never coloured by state. */}
           <circle className="circular-track" cx={C} cy={C} r={R} />
+          {/* The filled arc, from 12 o'clock clockwise to the node, proportional to the value.
+              Dash lengths are in real user units (not pathLength), so browsers that ignore
+              pathLength on <circle> can't draw a dashed full ring instead. Nothing is filled
+              before the first interaction or at 0%. */}
           {value > 0.3 && (
             <circle
               className="circular-progress"
               cx={C}
               cy={C}
               r={R}
-              pathLength={100}
-              strokeDasharray={`${value} 100`}
+              strokeDasharray={`${((value / 100) * CIRCUMFERENCE).toFixed(2)} ${CIRCUMFERENCE.toFixed(2)}`}
               transform={`rotate(-90 ${C} ${C})`}
             />
           )}
+          {/* Keyboard focus shows as a ring around the node, so it can't be mistaken for a full rating. */}
+          <circle className="circular-focus" cx={node.x} cy={node.y} r={19} />
           <circle className="circular-node-hit" cx={node.x} cy={node.y} r={GRAB_RADIUS} />
           <circle className="circular-node" cx={node.x} cy={node.y} r={11} />
         </svg>

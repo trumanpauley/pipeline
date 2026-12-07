@@ -105,6 +105,8 @@ psql('supabase/migrations/019_broadcast_links.sql');
 psql('supabase/migrations/020_broadcast_sender_name.sql');
 psql('supabase/migrations/021_abc_v2.sql');
 psql('supabase/migrations/025_group_requests.sql');
+psql('supabase/migrations/026_security_hardening.sql'); // after the landing table, so its waitlist limit applies
+psql('supabase/migrations/027_erasure_scrub.sql');
 {
   // SQL is pasted into the Supabase editor from a browser, which drops invisible characters:
   // the migrations must not rely on any (013 fixed one that broke every name check).
