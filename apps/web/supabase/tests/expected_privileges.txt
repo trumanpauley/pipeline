@@ -1,0 +1,107 @@
+schema api anon_usage=true authenticated_usage=true
+schema app anon_usage=false authenticated_usage=false
+fn api.community_discover(text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.community_join(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.community_leave(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.community_list_mine() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.community_members(uuid,integer,integer) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.community_set_routable(uuid,boolean) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_accept(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_cancel(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_confirm(uuid,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_decline(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_dispute(uuid,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_forward(uuid,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_inbox() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_request(uuid,text,text,text,uuid,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.intro_sent() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.karma_summary() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.people_search(text,integer) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.profile_get(text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.profile_me() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.profile_upsert(text,text,text,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.public_config() secdef=true search_path=search_path="" public=false anon=true authenticated=true service_role=false
+fn api.relationship_hide(uuid,boolean) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.relationship_list() secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.relationship_remove(uuid) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.relationship_set(uuid,integer,integer,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.relationship_set_consent(uuid,text) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn api.routes_find(uuid,jsonb,integer) secdef=true search_path=search_path="" public=false anon=false authenticated=true service_role=false
+fn app.account_balance(uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.audit(uuid,text,text,text,jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.can_see_community(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.can_see_profile(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.comfort_band(smallint) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.community_json(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.dispute_resolve(uuid,uuid,text,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.domain_matches(text,text[]) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.economy_current() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.economy_params_valid(jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.edge_consented(uuid,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.ensure_account(text,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.escrow_account() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.fail(text,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.forbid_mutation() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.funding_options(uuid,integer) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.grant_karma(uuid,integer,text,text,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.hop_reasons(uuid,uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.hop_z(uuid,uuid,integer,integer,boolean,jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_accept(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_cancel(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_confirm(uuid,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_create(uuid,uuid,uuid[],text,text,text,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_decline(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_dispute(uuid,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_expire_due(integer) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_forward(uuid,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_is_participant(app.intro_requests,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_json(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_lock(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_log(uuid,uuid,text,jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_price(integer,jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_refund(app.intro_requests,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.intro_shares(integer,uuid[]) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.karma_txn_balanced() secdef=true search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.my_profile_json(uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.notify(uuid,text,jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.org_fund(uuid,integer,text,text,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.post_txn(text,text,jsonb,uuid,uuid,uuid,text) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.profile_json(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.rate_limit_hit(uuid,text,integer,interval) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.reconcile() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.relationship_json(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.require_profile() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.require_user() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.routes_find_core(uuid,uuid,jsonb,integer,boolean) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.routing_current() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.routing_weights_valid(jsonb) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.shares_active_community(uuid,uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.system_account() secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+fn app.verified_email_domain(uuid) secdef=false search_path=search_path="" public=false anon=false authenticated=false service_role=false
+table app.audit_log rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.communities rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.community_incentives rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.community_members rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.economy_config rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.intermediary_stats rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.intro_disputes rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.intro_events rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.intro_requests rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.karma_accounts rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.karma_entries rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.karma_txns rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.notifications rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.org_karma_policies rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.org_members rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.organizations rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.pair_history rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.profile_private rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.profiles rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.rate_limits rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.relationship_edges rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.routing_config rls=true policies=0 acl={postgres=arwdDxt/postgres}
+table app.staff rls=true policies=0 acl={postgres=arwdDxt/postgres}
+sequence app.audit_log_id_seq acl={postgres=rwU/postgres}
+sequence app.intro_events_id_seq acl={postgres=rwU/postgres}
+sequence app.karma_entries_id_seq acl={postgres=rwU/postgres}
+sequence app.notifications_id_seq acl={postgres=rwU/postgres}
