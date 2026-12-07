@@ -71,6 +71,20 @@ for (const [mig, names] of [
 }
 ok((await rows(db, `select to_regclass('public.group_requests') is not null as ok`))[0].ok, '025 table group_requests exists');
 {
+  // 026: hardening. 027: erasure scrub (optional in production, included in fresh installs).
+  ok(await fn('px_rate_key') && await fn('px_landing_waitlist_guard') && await fn('px_scrub_intermediary_names') && await fn('px_delete_my_data_v27'),
+    '026/027 helpers exist: px_rate_key, px_landing_waitlist_guard, px_scrub_intermediary_names, px_delete_my_data_v27');
+  const adm = (await rows(db, `select pg_get_functiondef('public.is_admin()'::regprocedure) d`))[0].d;
+  ok(/email_confirmed_at is not null/.test(adm), 'is_admin() requires a confirmed email (026)');
+  const p = (await rows(db, `select has_schema_privilege('anon', 'public', 'CREATE') a, has_schema_privilege('authenticated', 'public', 'CREATE') b`))[0];
+  ok(p.a === false && p.b === false, 'anon and authenticated cannot CREATE in schema public (026)');
+  const missingIdx = (await rows(db, `select c.conrelid::regclass::text || '.' || a.attname col from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+      and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indkey[0] = a.attnum)`)).map((r) => r.col);
+  ok(missingIdx.length === 0, `every foreign key in public has a leading index (026)${missingIdx.length ? ` (missing: ${missingIdx})` : ''}`);
+}
+{
   // 024 widened the invitation kinds; setup.sql must end with that version of the constraint.
   const def = (await rows(db, `select pg_get_constraintdef(oid) d from pg_constraint where conname = 'invitations_kind_check'`))[0]?.d ?? '';
   ok(def.includes('seed_direct_broadcast'), 'invitations_kind_check includes 024\'s seed_direct_broadcast');
@@ -119,7 +133,7 @@ step('anon can execute only the allowlist');
   ok(invoker.length === 0, 'every anon-executable function is SECURITY DEFINER (does its own checks)');
 }
 
-step('Migrations 001…025 in order give the same database as setup.sql');
+step(`Migrations ${migrations[0].slice(0, 3)}…${migrations.at(-1).slice(0, 3)} in order give the same database as setup.sql`);
 {
   const mig = new PGlite();
   await mig.exec(read('test/local-supabase-shim.sql'));

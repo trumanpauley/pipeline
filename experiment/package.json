@@ -16,7 +16,8 @@
     "demo": "node test/demo.mjs",
     "test:pipeline-challenge": "node test/pipeline-challenge.mjs",
     "test:karma-ack": "node test/karma-ack.mjs",
-    "test:fresh-install": "node test/fresh-install.mjs"
+    "test:fresh-install": "node test/fresh-install.mjs",
+    "test:hardening": "node test/hardening.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
