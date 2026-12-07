@@ -20,6 +20,10 @@ Use a **new Supabase project**, separate from the Pipeline networking app (see
 the architecture doc for why).
 
 1. **SQL editor** → paste and run `supabase/migrations/0001_pipeline_events.sql`.
+   It runs in a single transaction and aborts, changing nothing, if it finds the
+   experiment/landing tables (`participants`, `invitations`, `landing_waitlist`,
+   …), so it can't be applied to the wrong project by mistake. It revokes
+   function access only on the functions it creates.
 2. **Authentication → Sign In / Providers → Email**: enabled. "Confirm email" can
    stay on. Set the email OTP length to 6 and expiry to 3600 seconds.
 3. **Authentication → Emails → Templates**: for both **Confirm signup** and
@@ -84,7 +88,23 @@ npm run test:db   # needs local PostgreSQL 15+ binaries (initdb, pg_ctl, psql)
 `test:db` boots a throwaway Postgres, applies the migration on a minimal
 Supabase stand-in, and checks RLS, privacy, consent logging, removal, reclaim,
 the two-invite limit, a 40-way race for one link, and 500 concurrent RSVPs
-against a 400-person event (exactly 400 get in).
+against a 400-person event (exactly 400 get in). It also diffs every public
+function's EXECUTE grants against `supabase/tests/expected_privileges.txt`
+(anon may execute only `get_invitation`), and checks that the migration aborts
+in a simulated experiment/landing database without touching its grants.
+
+### Why 0001 was edited in place (Dec 2026)
+
+0001 originally ran `revoke execute on all functions in schema public`, which
+would have broken every RPC if pasted into the experiment/landing project. It
+was edited in place rather than fixed with a 0002, because the danger is the
+file itself being run in the wrong project; a 0002 would leave 0001 unsafe.
+The edit is safe for an events project that already ran the old version: 0001
+is not re-runnable there anyway (its `create table` statements fail, and the
+transaction rolls back), the old global revoke only touched events functions
+in that dedicated project, and a fresh install produces identical function
+grants and default privileges (verified by `test:db`). Nothing needs to be run
+on an existing events project.
 
 ## Operating notes
 

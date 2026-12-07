@@ -26,6 +26,18 @@ PSQL=(psql -X -q -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$MIGRATION" >/dev/null
 echo "✓ migration applied"
 
+# Function EXECUTE grants and default ACLs must match the snapshot taken from
+# the original migration. A new function missing from the scoped revoke list
+# shows up here as executable by anon/authenticated.
+"${PSQL[@]}" -f "$HERE/privileges_snapshot.sql" > "$WORK/privileges.txt"
+diff -u "$HERE/expected_privileges.txt" "$WORK/privileges.txt" \
+  || { echo "✗ function privileges differ from expected_privileges.txt"; exit 1; }
+echo "✓ function privileges match snapshot"
+
+export MIGRATION HERE
+bash "$HERE/wrong_project.sh"
+echo "✓ wrong-project guard"
+
 "${PSQL[@]}" -f "$HERE/functional.sql" | grep "^-- "
 echo "✓ functional tests passed"
 

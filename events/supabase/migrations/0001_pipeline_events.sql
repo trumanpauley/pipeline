@@ -4,6 +4,35 @@
 --
 -- Every write goes through a security-definer function below. Tables have RLS
 -- enabled with select-only policies; there are no insert/update/delete policies.
+--
+-- Safety: this file must never touch another project's objects. It runs in one
+-- transaction, aborts up front if it sees the Pipeline experiment/landing
+-- schema, and revokes EXECUTE only on the functions it creates (listed
+-- explicitly below and kept in sync by supabase/tests/run.sh).
+
+begin;
+
+-- ---------------------------------------------------------------------------
+-- Wrong-project guard
+-- ---------------------------------------------------------------------------
+
+do $$
+declare
+  v_found text;
+begin
+  select string_agg(t, ', ') into v_found
+  from unnest(array['public.participants', 'public.invitations', 'public.landing_waitlist',
+                    'public.experiments', 'public.waitlist']) as t
+  where to_regclass(t) is not null;
+  if v_found is not null then
+    raise exception 'Pipeline Events migration aborted: found % in this database.', v_found
+      using detail = 'These tables belong to the Pipeline experiment/landing project. This file is '
+                     'meant for the separate Pipeline Events Supabase project only. Running it here '
+                     'would create event tables and change privileges next to live data.',
+            hint = 'Open the SQL editor of the Pipeline Events project and run it there. Nothing was changed.';
+  end if;
+end;
+$$;
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -805,7 +834,34 @@ grant select on public.events, public.event_guests, public.event_invitations, pu
   public.event_consents, public.event_removal_requests to authenticated;
 grant select on public.event_consent_texts to anon, authenticated;
 
-revoke execute on all functions in schema public from public, anon, authenticated;
+-- Revoke EXECUTE on the functions this file creates, and only those. (An
+-- earlier version revoked on *all* functions in schema public, which would
+-- break every RPC of any other app sharing the database.) If you add a
+-- function above, add it here too: test:db fails if any public function is
+-- executable by anon/authenticated other than the grants below.
+revoke execute on function
+  public.event_invitations_enforce_limit(),
+  public.event_consents_append_only(),
+  public.event_new_token(),
+  public.event_verified_email(),
+  public.event_link_my_guest_rows(),
+  public.event_is_host(uuid),
+  public.event_my_guest_id(uuid),
+  public.event_attending_count(uuid),
+  public.get_invitation(text),
+  public.accept_invitation(text, text, boolean),
+  public.my_events(),
+  public.guest_dashboard(uuid),
+  public.rotate_invitation(uuid),
+  public.set_rsvp_status(uuid, text),
+  public.set_marketing_consent(uuid, boolean),
+  public.request_data_removal(uuid, text),
+  public.organizer_create_invitations(uuid, integer),
+  public.organizer_set_rsvp_open(uuid, boolean),
+  public.organizer_process_removal(uuid, text),
+  public.admin_create_event(text, text, text, text, timestamptz, text, text, text, integer),
+  public.admin_add_host(uuid, text, text)
+from public, anon, authenticated;
 
 grant execute on function public.get_invitation(text) to anon, authenticated;
 grant execute on function public.accept_invitation(text, text, boolean) to authenticated;
@@ -823,4 +879,14 @@ grant execute on function public.event_is_host(uuid) to authenticated;
 grant execute on function public.event_my_guest_id(uuid) to authenticated;
 
 -- Future functions in this schema are not executable by API roles by default.
+-- Trade-off: this is scoped to the current role (postgres in the SQL editor)
+-- and schema public, and default privileges only apply to functions created
+-- *later*; existing functions are never affected. It does change what future
+-- functions in this database get, which is the hardening we want in the
+-- events project. The guard above (plus the single transaction) keeps it from
+-- ever running in the experiment/landing project. Note that the global
+-- default EXECUTE-to-PUBLIC is not removed by a per-schema revoke, so new
+-- functions must still revoke/grant explicitly, as the ones above do.
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+
+commit;
