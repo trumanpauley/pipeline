@@ -1,0 +1,118 @@
+# CLAUDE.md — Pipeline
+
+Pipeline is a **search-first warm-introduction networking platform**: "Google Maps
+for the networks you already belong to." Users search for a person, company or
+role and see **multiple introduction routes** through existing relationships and
+shared communities. The routes are ranked by relationship strength, trust, comfort and karma.
+
+**Read first, every session:**
+1. `PROJECT_STATUS.md`: current state, priorities, open questions.
+2. `ARCHITECTURE.md`: system design, schemas, algorithms.
+3. `DESIGN.md`: **mandatory before any frontend change.**
+
+## Product principles (do not violate)
+- Search-first. **Never** add a LinkedIn-style social feed, follower counts, likes or popularity metrics.
+- Warm intros through existing relationships and communities. Show multiple routes, Maps-style.
+- Routes weigh strength, trust, comfort and karma. Comfort ratings are **private and directional**, and are never shown as public numbers.
+- Karma rewards helping:
+  - **lifetime karma earned is public**;
+  - **spendable balance is private**;
+  - intro requests hold karma and **refund it if the intro isn't completed**.
+- Contribution history builds trust. University **and** enterprise are both first-class use cases.
+- Mobile usability is essential. Privacy and user control over relationships are fundamental.
+- Minimise social friction and embarrassment. Declines are silent, and nobody sees who rated whom.
+
+## Repository layout
+| Path | What | Stack |
+|---|---|---|
+| `landing/` | pipeline-networking.com: waitlist, challenge leaderboard, group requests | Static HTML/JS, no build |
+| `demo/` | demo.pipeline-networking.com: **synthetic** product demo (University and Enterprise) | Vite 5 + React 18 + TS |
+| `experiment/` | experiments.pipeline-networking.com: **real participant data** | Vite 5 + React 18 + TS + Supabase + Vercel functions |
+| `events/` | Pipeline Events RSVP | Vite 7 + React 19 + TS + Supabase |
+| root `index.html`, `app.js`, `supabase/` | Legacy Beta 1.1 prototype (slated for retirement) | Vanilla JS |
+| `.claude/skills/` | Project skills (see below) | — |
+
+Each app deploys as a separate Vercel project, with Root Directory set to its folder.
+There is no root `package.json`; run commands inside each app.
+
+## Commands
+```bash
+# demo (synthetic)
+cd demo && npm ci && npm run dev          # :5180
+cd demo && npm run build                  # tsc --noEmit + vite build
+
+# experiment
+cd experiment && npm ci
+npm run typecheck && npm run build
+npm run test:abc-v2 && npm run test:karma-ack && npm run test:pipeline-challenge   # PGlite, offline
+npm run test:e2e && npm run test:mobile   # local Postgres + mock Supabase + Chromium
+npm run demo                              # offline demo backend (VITE_DEMO_LOCAL)
+sh scripts/build-setup-sql.sh             # regenerate supabase/setup.sql from migrations
+
+# events
+cd events && npm ci && npm test && npm run typecheck
+npm run test:db                           # local Postgres 16 (/usr/lib/postgresql/16/bin)
+
+# landing
+node landing/test/challenge-core.test.mjs
+cd landing && python3 -m http.server 4173
+```
+In cloud sessions, Chromium and Playwright are preinstalled. Never run `playwright install`.
+
+## Development conventions
+- TypeScript strict; no `any` without a comment. Keep pure logic (routing, karma, scoring) in plain modules with unit tests, separate from React.
+- **Don't rewrite working code.** Extend and refactor in small, reviewed steps.
+- Keep demo-only affordances (demo badge, outcome buttons, tour, Reset, mode toggle). Don't remove them because they use synthetic data.
+- Copy: short, plain and kind. No gendered pronouns in templates ("their team").
+- Mode-specific copy and config go in per-mode objects, not new `ENTERPRISE ?` ternaries.
+- New UI follows DESIGN.md tokens. Before large UI work, run `/impeccable critique` or `/web-design-guidelines` on the target.
+
+## Testing requirements
+- Every change runs the affected app's typecheck, build and test suites before commit.
+- Database changes need tests: PGlite (experiment style) or the local-Postgres harness (events style). Include RLS denial tests and, for anything touching karma or invitations, concurrency tests.
+- Frontend changes: check the rendered result at **390×844, 820×1180 and 1440×900** with Playwright (`webapp-testing` skill patterns in Node).
+- Critical untested areas to cover first:
+  - demo routing (`demo/src/data/graph.ts`) and karma derivation (`store.tsx`, `ledger.ts`);
+  - experiment fresh install from `setup.sql`;
+  - erasure completeness.
+- Never claim something was tested if it wasn't run. Say what was verified and what is assumed.
+
+## Git and branches
+- Work only on the assigned feature branch (currently `claude/intelligent-feynman-pign49`). Never push to `main`.
+- **Do not merge to `main` or open PRs without the owner's explicit approval.**
+- Small, focused commits; imperative messages prefixed by area (`Demo:`, `Experiment:`, `Landing:`, `Events:`, `Docs:`).
+- Database migrations are **additive and numbered**. Check for numbering collisions with unmerged branches (e.g. `022` on `feature/group-competition`). Ship a rollback file with each migration, and regenerate `experiment/supabase/setup.sql` in the same commit.
+- Don't delete remote branches without approval. PROJECT_STATUS.md lists the safe-to-delete ones.
+
+## Security requirements (hard rules)
+- **Production is off-limits without explicit owner approval.** That means: no production database writes, no migrations against production, no auth-settings changes, no Vercel deploys or env-var changes.
+- `experiment/` holds **real personal data**. Never copy, export, print or commit participant data. Use synthetic fixtures only.
+- Only publishable/anon keys may appear in browser code. **Never** commit or paste service-role / `sb_secret_` keys or `.env` values. Reuse the secret-key guard from `events/src/lib/supabase.ts`.
+- All new tables: RLS on, deny by default. Writes go through SECURITY DEFINER RPCs with `set search_path = ''`, explicit `revoke`/`grant`, and caller checks.
+- Never run `events/supabase/migrations/0001_pipeline_events.sql` against the experiment/landing project. Its global `revoke execute` breaks every RPC there.
+- Don't re-run experiment migration 023 in production: it resets the leaderboard allowlist.
+- Anonymous endpoints need rate limits that fail closed, or captcha (Turnstile is already supported).
+- If more access is needed (Supabase, Vercel, another repo), ask the owner and state exactly what and why. Prefer read-only.
+
+## Installed skills (`.claude/skills/`, details in `.claude/skills/README.md`)
+| Skill | When |
+|---|---|
+| `/impeccable` | Design critique, audit, polish, typeset, layout. Its hooks stay **off**; don't run `/impeccable hooks on` without approval. |
+| `/frontend-design` | Choosing a visual direction for new UI. |
+| `/web-design-guidelines` | Accessibility and interface-guideline review of UI code. |
+| `/vercel-react-best-practices` | React performance: renders, bundles, data fetching. |
+| `/vercel-composition-patterns` | Component API design and refactors. |
+| `/supabase` | Any Supabase work (auth, RLS, migrations). |
+| `/supabase-postgres-best-practices` | Schema, indexes, RLS policies, SQL functions, query performance. |
+| `/webapp-testing` | Playwright-driven checks and screenshots (adapt the Python examples to Node). |
+
+## Context compaction
+When summarising or compacting this conversation, always preserve:
+- **The product principles above**, and any new product decision the owner made, with its date.
+- **Architectural decisions** (ARCHITECTURE.md §10 and PROJECT_STATUS.md §6) and anything newly agreed.
+- **Unfinished tasks**: the current branch, uncommitted work, failing tests, and the next planned step.
+- **Pending owner questions and approvals**: which actions were approved, and which were explicitly *not*.
+- **Safety state**: that production must not be touched, and any access granted.
+- File paths and line numbers of bugs being worked on.
+
+Before ending a major milestone, update `PROJECT_STATUS.md` so the next session can resume without this conversation.
