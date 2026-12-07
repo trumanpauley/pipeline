@@ -535,8 +535,10 @@ tr:last-child td { border-bottom: 0; }
 .circular-hint { margin: 0; font-size: 13px; color: var(--text-3); transition: opacity 0.4s var(--ease); }
 .circular-hint.is-hidden { opacity: 0; }
 .circular .btn { max-width: 420px; }
-/* Keyboard focus on the hidden range input shows as a ring around the dial. */
-.circular-dial:has(.circular-input:focus-visible) .circular-track { stroke: var(--accent); stroke-width: 3.5; }
+/* Keyboard focus on the hidden range input shows as a ring around the node. It must never recolour
+   the track: a fully accent-coloured ring reads as 100% whatever the value (that was a bug). */
+.circular-focus { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; pointer-events: none; transition: opacity 0.15s var(--ease); }
+.circular-dial:has(.circular-input:focus-visible) .circular-focus { opacity: 1; }
 
 /* ---------- live invitation statuses ---------- */
 .pill i { transition: background 0.5s var(--ease), box-shadow 0.5s var(--ease); }

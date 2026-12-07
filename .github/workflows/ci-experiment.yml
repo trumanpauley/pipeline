@@ -1,0 +1,70 @@
+# Pipeline CI: research experiment: typecheck, PGlite suites, hardening, e2e (local Postgres).
+# Runs on pull requests and on pushes to main and claude/** branches.
+# It never deploys and never contacts a real Supabase project (all databases are local).
+name: CI · experiment
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: experiment } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: experiment/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - name: setup.sql is up to date with the migrations
+        run: sh scripts/build-setup-sql.sh --check
+      - run: npm run test:fresh-install
+      - run: npm run test:hardening
+      - run: npm run test:abc-v2
+      - run: npm run test:karma-ack
+      - run: npm run test:pipeline-challenge
+      - name: Build (placeholder Supabase values; nothing is contacted)
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+
+  experiment-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: experiment
+    defaults: { run: { working-directory: experiment } }
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: experiment/package-lock.json }
+      - run: npm ci
+      # The e2e and mobile suites load Playwright, which is preinstalled in Claude's cloud
+      # sandbox but not listed in package.json, so CI installs it here without saving it.
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
+      - run: npm run test:mobile
+        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
+      - name: Hardening concurrency check (real Postgres, own database)
+        run: npm run test:hardening
+        env: { PX_DATABASE_URL: 'postgres://postgres@127.0.0.1:54329/px' }
