@@ -8,7 +8,7 @@
   --line-strong: rgba(255, 255, 255, 0.18);
   --text: #f2f5fb;
   --text-2: #a3abbd;
-  --text-3: #6b7388;
+  --text-3: #8790a6; /* 5.4:1+ on bg, surface and surface-2 (DESIGN.md §2) */
   --accent: #8ea4f5;
   --accent-hi: #b9c7ff;
   --good: #7fd6a4;
