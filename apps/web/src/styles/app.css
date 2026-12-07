@@ -474,7 +474,7 @@ button.chip:hover { color: var(--text); border-color: var(--line-strong); }
 .steps li.done::before, .steps li[aria-current='step']::before { background: var(--accent); }
 .steps li[aria-current='step'] { color: var(--text); }
 .onb form, .onb .stack { display: flex; flex-direction: column; gap: var(--s-4); }
-.onb-actions { display: flex; gap: var(--s-3); justify-content: space-between; align-items: center; position: sticky; bottom: 0; padding: var(--s-4) 0 max(var(--s-4), env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+.onb-actions { display: flex; gap: var(--s-3); justify-content: space-between; align-items: center; position: sticky; bottom: 0; padding: var(--s-4) 0 max(var(--s-4), env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -16px 16px -4px var(--bg); }
 .vis-opts { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; }
 .vis-opts legend { font-size: 13px; font-weight: 560; color: var(--text-2); margin-bottom: 6px; padding: 0; }
 .classify { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) 0; border-top: 1px solid var(--line); }
