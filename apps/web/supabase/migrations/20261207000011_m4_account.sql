@@ -10,7 +10,8 @@
 --      open intros where the user is an intermediary or the target -> 'closed'
 --      with a refund to the funding account and an intro_closed notice to the
 --      requester; disputes the user opened are withdrawn;
---   3. free text that names the user (display name, handle, headline, email)
+--   3. free text that names the user (display name and each word of it,
+--      handle, headline, email)
 --      is redacted from intro messages, intro events, disputes, txn reasons and
 --      audit details of the user's intros; the user's own messages and notes
 --      are removed;
@@ -136,12 +137,17 @@ declare
   v_summary jsonb;
 begin
   perform app.lock_users(array[p_user]);
-  select * into v_prof from app.profiles p where p.user_id = p_user for update;
+  -- NO KEY UPDATE, not UPDATE: an in-flight transition that already holds an
+  -- intro row takes FOR KEY SHARE on this profile (FKs from intermediary_stats,
+  -- pair_history); FOR UPDATE here would deadlock with it.
+  select * into v_prof from app.profiles p where p.user_id = p_user for no key update;
   if not found or v_prof.deleted_at is not null then
     return jsonb_build_object('erased', false);
   end if;
   select u.email into v_email from auth.users u where u.id = p_user;
-  v_pats := app.redaction_patterns(array[v_prof.display_name, v_prof.handle, v_prof.headline, v_email]);
+  -- Full strings plus each word of the display name (first/last name alone).
+  v_pats := app.redaction_patterns(array[v_prof.display_name, v_prof.handle, v_prof.headline, v_email]
+                                   || regexp_split_to_array(coalesce(v_prof.display_name, ''), '\s+'));
 
   -- 1-2. Open and disputed intros: intro rows first (id order), then accounts.
   for r in

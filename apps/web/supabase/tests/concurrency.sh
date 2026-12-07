@@ -140,6 +140,89 @@ REFUNDS=$(q "select count(*) from app.karma_txns t join app.intro_requests r on 
   || { echo "FAIL sweep: expired=$EXPIRED refunds=$REFUNDS"; exit 1; }
 echo "   $EXPIRED expired, $REFUNDS refunds"
 
+echo "-- notifications under the parallel transitions above: exactly one per transition"
+N_DONE=$(q "select count(*) from app.notifications where intro_id = '$INTRO' and kind = 'intro_completed'")
+N_REWARD=$(q "select count(*) from app.notifications where intro_id = '$INTRO' and kind = 'intro_reward'")
+N_RACE=$(q "select count(*) from app.intro_requests r where r.idempotency_key between 'acc-41' and 'acc-50' and
+           (select count(*) from app.notifications n where n.intro_id = r.id and n.user_id = r.requester_id
+             and n.kind in ('intro_completed', 'intro_closed')) <> 1")
+N_SWEEP=$(q "select count(*) from app.intro_requests r where r.idempotency_key like 'sweep-%' and
+            (select count(*) from app.notifications n where n.intro_id = r.id and n.kind = 'intro_expired') <> 1")
+[ "$N_DONE" = "1" ] && [ "$N_REWARD" = "1" ] && [ "$N_RACE" = "0" ] && [ "$N_SWEEP" = "0" ] \
+  || { echo "FAIL notify: completed=$N_DONE reward=$N_REWARD race_bad=$N_RACE sweep_bad=$N_SWEEP"; exit 1; }
+echo "   10 confirms -> 1 completed + 1 reward notice; decline/confirm and sweep races -> 1 notice per intro"
+
+echo "-- 8 parallel karma_correction calls for one reward post one correction"
+STAFF=$(q "select test.user('race-staff')")
+q "insert into app.staff (user_id, role) values ('$STAFF', 'support')" >/dev/null
+SETTLE=$(q "select id from app.karma_txns where intro_id = '$INTRO' and kind = 'settle'")
+LIFE_BEFORE=$(q "select lifetime_earned from app.karma_accounts where owner_kind = 'user' and owner_id = '$HUB'")
+seq 1 8 | xargs -P 8 -I{} bash -c "$PSQL_CMD -At -c \"select app.karma_correction('$SETTLE', 'Review {}', '$STAFF') ->> 'txn_id'\" 2>&1" > "$TMP/cor.out"
+COR_IDS=$(sort -u "$TMP/cor.out" | grep -c -v 'ERROR' || true)
+COR_TXNS=$(q "select count(*) from app.karma_txns where kind = 'correction' and idempotency_key = 'correction:$SETTLE'")
+LIFE_AFTER=$(q "select lifetime_earned from app.karma_accounts where owner_kind = 'user' and owner_id = '$HUB'")
+[ "$COR_IDS" = "1" ] && [ "$COR_TXNS" = "1" ] && [ "$((LIFE_BEFORE - LIFE_AFTER))" = "25" ] && ! grep -q ERROR "$TMP/cor.out" \
+  || { echo "FAIL correction: distinct=$COR_IDS txns=$COR_TXNS lifetime_drop=$((LIFE_BEFORE - LIFE_AFTER))"; cat "$TMP/cor.out"; exit 1; }
+echo "   1 correction txn, every call returned it, lifetime reduced by 25 once"
+
+echo "-- account_delete by the intermediary vs the target's confirm/decline (8 intros, in parallel)"
+"${PSQL[@]}" -At >/dev/null <<SQL
+set client_min_messages = warning;
+create table test.delrace (n int primary key, mid uuid, tgt uuid, intro uuid);
+grant select on test.delrace to authenticated;
+select app.grant_karma('$RACER', 400, 'race:delete');
+do \$\$
+declare
+  k int;
+  v_mid uuid;
+  v_tgt uuid;
+  v_id uuid;
+  v_racer uuid := '$RACER';
+begin
+  for k in 1..8 loop
+    v_mid := test.user('del-mid-' || k);
+    v_tgt := test.user('del-tgt-' || k);
+    perform test.edge(v_racer, v_mid, 80, 4, 'private');
+    perform test.edge(v_mid, v_tgt, 80, 4, 'network');
+    perform test.login(v_racer);
+    v_id := (api.intro_request(v_tgt, api.routes_find(v_tgt) -> 0 ->> 'id', 'Hello there', 'personal', null, 'del-' || k) ->> 'id')::uuid;
+    perform test.login(v_mid);
+    perform api.intro_forward(v_id);
+    perform test.login(v_tgt);
+    perform api.intro_accept(v_id);
+    insert into test.delrace values (k, v_mid, v_tgt, v_id);
+  end loop;
+end \$\$;
+SQL
+q "select n, mid, tgt, intro from test.delrace order by n" | tr '|' ' ' > "$TMP/del_ids"
+while read -r n mid tgt id; do
+  ( as_user "$mid" "select api.account_delete('del-mid-$n') ->> 'deleted'" > "$TMP/del.$n" ) &
+  if [ $((n % 2)) = 1 ]; then
+    ( as_user "$tgt" "select api.intro_confirm('$id', 'k-del-$n') ->> 'status'" > "$TMP/act.$n" ) &
+  else
+    ( as_user "$tgt" "select api.intro_decline('$id') ->> 'status'" > "$TMP/act.$n" ) &
+  fi
+done < "$TMP/del_ids"
+wait
+DEL_OK=$(cat "$TMP"/del.* | grep -c '^true$' || true)
+DEL_BAD=$(q "select count(*) from test.delrace d join app.profiles p on p.user_id = d.mid
+             where p.deleted_at is null or exists (select 1 from auth.users u where u.id = d.mid)
+                or exists (select 1 from app.relationship_edges e where e.rater_id = d.mid or e.ratee_id = d.mid)
+                or (select balance from app.karma_accounts a where a.owner_kind = 'user' and a.owner_id = d.mid) <> 0")
+INCONSISTENT=$(q "select count(*) from test.delrace d join app.intro_requests r on r.id = d.intro where not (
+     (r.status = 'completed' and (select count(*) from app.karma_txns t where t.intro_id = r.id and t.kind = 'settle') = 1
+                             and (select count(*) from app.karma_txns t where t.intro_id = r.id and t.kind = 'refund') = 0)
+  or (r.status in ('declined', 'closed') and (select count(*) from app.karma_txns t where t.intro_id = r.id and t.kind = 'refund') = 1
+                             and (select count(*) from app.karma_txns t where t.intro_id = r.id and t.kind = 'settle') = 0))
+  or (select count(*) from app.notifications n where n.intro_id = r.id and n.user_id = r.requester_id
+        and n.kind in ('intro_completed', 'intro_closed')) <> 1")
+DSPLIT=$(q "select string_agg(status || '=' || c, ' ') from (select r.status, count(*) c from test.delrace d
+            join app.intro_requests r on r.id = d.intro group by r.status order by r.status) x")
+UNEXPECTED=$(cat "$TMP"/act.* | grep -v -E '^(completed|declined|closed)$|invalid_state' || true)
+[ "$DEL_OK" = "8" ] && [ "$DEL_BAD" = "0" ] && [ "$INCONSISTENT" = "0" ] && [ -z "$UNEXPECTED" ] \
+  || { echo "FAIL delete-race: deleted=$DEL_OK bad_erasure=$DEL_BAD inconsistent=$INCONSISTENT ($DSPLIT)"; cat "$TMP"/del.* "$TMP"/act.*; exit 1; }
+echo "   8 accounts erased; every intro settled or refunded exactly once, 1 notice each ($DSPLIT)"
+
 echo "-- ledger reconciles after the races"
 BAD=$(q "select count(*) from app.reconcile() where not ok")
 [ "$BAD" = "0" ] || { "${PSQL[@]}" -c "select * from app.reconcile()"; echo "FAIL reconcile"; exit 1; }
