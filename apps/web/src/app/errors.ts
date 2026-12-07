@@ -55,6 +55,8 @@ export function safeNext(raw: string | null | undefined): string | null {
 }
 
 export function loginWithReturn(path = window.location.pathname) {
+  // Several guards can fire for one expiry; only the first (still on an /app page) decides where to return.
+  if (!window.location.pathname.startsWith('/app')) return;
   navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
 }
 

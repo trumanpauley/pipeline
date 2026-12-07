@@ -8,6 +8,11 @@ import { useAppData } from '../AppContext';
 import { StatusTimeline } from '../StatusTimeline';
 import { ApiErrorLine, LoadProblem } from '../ErrorNotice';
 import { errorCopy } from '../errors';
+import { placesOf } from '../routeText';
+
+/** "Why you" chips: non-place reasons as given, then each shared place once (org and community of the same name merge). */
+const whyChips = (reasons: readonly string[]) =>
+  [...reasons.filter((r) => !/^both (in|at) /i.test(r)), ...placesOf(reasons).map((pl) => `Both in ${pl}`)];
 
 type Tab = 'received' | 'sent' | 'history';
 
@@ -87,7 +92,7 @@ function EmptyTab({ tab }: { tab: Tab }) {
 
 const rowTitle = (i: IntroRequest) => i.role === 'requester' ? `To ${i.target.display_name}` : i.role === 'target' ? `${i.requester.display_name} would like to meet you` : `${i.requester.display_name} → ${i.target.display_name}`;
 function rowSub(i: IntroRequest, tab: Tab) {
-  if (tab === 'history') return `${i.role === 'requester' ? 'You asked' : i.role === 'target' ? 'For you' : 'You helped'} · ${relDays(i.created_at)}`;
+  if (tab === 'history') return `${i.role === 'requester' ? 'You asked' : i.role === 'target' ? 'For you' : (i.status === 'completed' ? 'You helped' : i.status === 'pending' || i.status === 'forwarded' ? 'Asked of you' : 'You were on the route')} · ${relDays(i.created_at)}`;
   if (i.role === 'intermediary' && i.position) return `You’re ${i.position.hop} of ${i.position.of} · expires ${relDays(i.expires_at)}`;
   return i.role === 'target' ? i.message : `Sent ${relDays(i.created_at)}`;
 }
@@ -140,7 +145,7 @@ function IntroDetail({ intro: i, canAct }: { intro: IntroRequest; canAct: boolea
         <div className="section"><h3 className="micro">Message from {req}</h3><p className="message">{i.message}</p></div>
         {i.reasons.length > 0 && <div className="section">
           <h3 className="micro">Why you</h3>
-          <div className="reasons">{i.reasons.map((r) => <span key={r} className="chip">{r}</span>)}</div>
+          <div className="reasons">{whyChips(i.reasons).map((r) => <span key={r} className="chip">{r}</span>)}</div>
         </div>}
         {canAct && open && next && (
           <>
@@ -174,7 +179,7 @@ function IntroDetail({ intro: i, canAct }: { intro: IntroRequest; canAct: boolea
         </div>
         <PersonLine p={i.requester} />
         <div className="section"><h3 className="micro">Message</h3><p className="message">{i.message}</p></div>
-        {i.reasons.length > 0 && <div className="section"><h3 className="micro">How you’re connected</h3><div className="reasons">{i.reasons.map((r) => <span key={r} className="chip">{r}</span>)}</div></div>}
+        {i.reasons.length > 0 && <div className="section"><h3 className="micro">How you’re connected</h3><div className="reasons">{whyChips(i.reasons).map((r) => <span key={r} className="chip">{r}</span>)}</div></div>}
         {(i.status === 'pending' || i.status === 'forwarded') && (
           <>
             <div className="actions">

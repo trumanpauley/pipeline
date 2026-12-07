@@ -29,7 +29,7 @@ export function PrivacyPage() {
           <div className="section section-gap">
             <RelationshipConsent relationships={relationships} />
           </div>
-          <div className="section you-aside">
+          <div className="section you-aside aside-after">
             <section className="aside-block" aria-labelledby="levels-h">
               <h2 className="t-h2" id="levels-h">What each level means</h2>
               <dl className="levels">

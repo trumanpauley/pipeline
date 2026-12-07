@@ -8,7 +8,7 @@ import { hopPlaces } from '../app/routeText';
  * - ego view (no target): you and the people you have classified, nothing more;
  * - route view: a deterministic left-to-right layout (top-to-bottom in portrait) of the recommended route
  *   and its alternates. The selected route is the only glowing element (2px bolt blue); alternates are
- *   1.5px periwinkle at 50%, rising to full on hover. Edge pills name the shared community, route edges only.
+ *   1.5px periwinkle at 50%, rising to full on hover. Edge pills name the shared community, route edges only, once per run of hops through the same place.
  * Comfort and strength are never drawn. Every node is focusable, and the panel carries the text equivalent.
  *
  * Discovery motion (DESIGN §8, "Route discovery"): while routes load, You and the target are shown with a
@@ -93,7 +93,7 @@ function layout(w: number, h: number, you: MapPerson, target: MapPerson | null, 
       // A direct route (no intermediaries) arcs clear of the lane-0 route unless it is itself the recommended one.
       const bend = r.people.length === 0 && ri > 0 ? 0.3 : (ri === 0 ? 0.05 : 0.09) * (i % 2 ? -1 : 1);
       const c = curve(A.x, A.y, B.x, B.y, bend);
-      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: BASE_MS + i * HOP_MS, mid: c.mid, pill: places[i] ?? null };
+      const e: E = { key, d: c.d, routes: [r.id], kind: 'route', delay: BASE_MS + i * HOP_MS, mid: c.mid, pill: i > 0 && places[i] === places[i - 1] ? null : places[i] ?? null };
       byKey.set(key, e);
       edges.push(e);
     });
@@ -214,7 +214,8 @@ export function NetworkMap({ you, target = null, routes = [], selectedRouteId = 
             const dim = target && n.role === 'via' && !inSelected(n.id);
             const showLabel = n.role !== 'bg';
             const name = n.role === 'you' ? 'You' : n.name;
-            const side = !target ? (n.x >= size.w / 2 ? 1 : -1) : n.x > size.w * 0.6 ? -1 : 1;
+            // Labels face away from the centre column so side lanes never collide with it (portrait), or away from the target (landscape).
+            const side = !target ? (n.x >= size.w / 2 ? 1 : -1) : g.portrait ? (n.x < size.w * 0.4 || n.x > size.w * 0.6 ? -1 : 1) : n.x > size.w * 0.6 ? -1 : 1;
             const lx = g.portrait || !target ? side * (n.r + 9) : 0;
             return (
               <g key={n.id} className={`m-node m-${n.role} ${dim ? 'is-dim' : ''}`} transform={`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`}

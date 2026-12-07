@@ -152,3 +152,25 @@ li:first-child > .consent-comm { border-top: 0; }
   .m-sonar, .m-head { display: none; }
   .m-probe path, .rstrip-line.is-probe, .route-skel span { animation: none !important; }
 }
+
+/* Privacy: on narrow screens the controls come first and the explanations follow. */
+@media (max-width: 1023px) { .you-aside.aside-after { order: 0; } }
+
+/* Single-column grids must not grow to fit nowrap text (ellipsis rows, long headlines). */
+.two-col, .intros-layout { grid-template-columns: minmax(0, 1fr); }
+.two-col > *, .intros-layout > * { min-width: 0; }
+@media (min-width: 1024px) {
+  .two-col { grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); }
+  .intros-layout { grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); }
+}
+
+/* Bulk consent on phones: three equal segments on one line instead of an orphaned wrap. */
+@media (max-width: 699px) {
+  .bulk .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .bulk .seg button { padding: 4px 6px; line-height: 1.2; min-height: 44px; }
+}
+
+/* Auth on phones: the local-backend pill wraps instead of widening the page. */
+.auth-main { min-width: 0; }
+.auth-head { flex-wrap: wrap; }
+.auth-head .local-pill { white-space: normal; max-width: 100%; min-width: 0; }

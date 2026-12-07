@@ -76,7 +76,7 @@ export function OrgAdminPage({ slug }: { slug: string }) {
                 </div>
               </section>
             </div>
-            <div className="section you-aside">
+            <div className="section you-aside aside-after">
               {o.policy && <PolicyEditor key={JSON.stringify(o.policy)} orgId={o.org.id} policy={o.policy} communities={o.communities} />}
             </div>
           </div>
