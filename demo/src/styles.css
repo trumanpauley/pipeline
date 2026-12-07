@@ -8,7 +8,7 @@
   --line-strong: rgba(255, 255, 255, 0.18);
   --text: #f2f5fb;
   --text-2: #a3abbd;
-  --text-3: #6b7388;
+  --text-3: #8790a6; /* 5.4:1+ on bg, surface and surface-2 (DESIGN.md §2) */
   --accent: #8ea4f5;
   --accent-hi: #b9c7ff;
   --good: #7fd6a4;
@@ -16,7 +16,7 @@
   --danger: #ff8a80;
   --radius: 18px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --font: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
@@ -163,7 +163,8 @@ ul { list-style: none; }
 /* ---------- sheets, overlay ---------- */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 120; background: rgba(2, 3, 7, 0.66); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; animation: fade 0.25s both; }
 @keyframes fade { from { opacity: 0; } }
-.sheet { position: relative; width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 26px 26px 0 0; padding: 28px 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; animation: sheetUp 0.4s var(--ease) both; }
+.sheet { position: relative; width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 26px 26px 0 0; padding: 28px 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; animation: sheetUp 0.4s var(--ease) both; overscroll-behavior: contain; }
+.sheet:focus { outline: none; } /* the dialog container takes focus on open; its controls keep their rings */
 @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } }
 @media (min-width: 700px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 26px; } }
 .sheet-close { position: absolute; top: 12px; right: 12px; }
@@ -316,20 +317,48 @@ ul { list-style: none; }
 .earned-why { max-width: 32ch; animation: fadeUp 0.6s var(--ease) 2.1s both; }
 .earned-actions { width: 100%; margin-top: 8px; animation: fadeUp 0.6s var(--ease) 2.2s both; }
 
-/* ---------- search: the route graph ---------- */
-.search-body { flex: 1; min-height: 0; width: 100%; max-width: 1120px; margin: 0 auto; padding: 16px 20px 20px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr); gap: 20px; }
-.search-graph { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, rgba(142, 164, 245, 0.07), transparent 70%), var(--surface); }
-.search-results { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 24px; padding: 2px 2px 24px 0; }
-.graph { position: relative; flex: 1; min-height: 220px; width: 100%; overflow: hidden; }
-.graph-svg { position: absolute; inset: 0; display: block; font-family: var(--font); }
+/* ---------- search: the map and the route panel ----------
+   Phones and tablets: one scroll. The map pins to the top and the route panel rises over it like a sheet.
+   Desktop (>= 1024px): results | map canvas | route panel, side by side, so the map stays visible while comparing. */
+.search-body { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+.search-map { order: 1; position: sticky; top: 0; z-index: 1; flex: none; height: clamp(236px, 36dvh, 360px); background: radial-gradient(ellipse at 50% 45%, rgba(142, 164, 245, 0.08), transparent 70%), var(--bg); }
+.search-map .graph { position: absolute; inset: 0; min-height: 0; }
+.search-map.is-fading .graph-svg { opacity: 0; transition: opacity 0.26s ease; }
+.route-panel > * { flex-shrink: 0; }
+.route-panel { order: 2; position: relative; z-index: 2; margin-top: -18px; background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 20px 20px 0 0; padding: 18px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.search-results { order: 3; position: relative; z-index: 2; background: var(--surface); padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 24px; flex: 1 0 auto; border-top: 1px solid var(--line); }
+@media (min-width: 700px) {
+  .route-panel, .search-results { padding-left: max(24px, calc(50% - 320px)); padding-right: max(24px, calc(50% - 320px)); }
+}
+@media (min-width: 1024px) {
+  .overlay-bar { border-bottom-color: transparent; }
+  .search-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(360px, 400px); overflow: hidden; border-top: 1px solid var(--line); }
+  .search-results { order: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: transparent; border-top: 0; border-right: 1px solid var(--line); padding: 20px 20px 32px; gap: 20px; }
+  .search-map { order: 0; position: relative; height: auto; }
+  .route-panel { order: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; border-radius: 0; border-top: 0; border-left: 1px solid var(--line); padding: 22px 22px 32px; gap: 14px; }
+  .search-results .result { padding-top: 10px; padding-bottom: 10px; gap: 12px; }
+  .search-results .result-meta { display: none; } /* the route panel says how far away they are */
+  .search-results > .m-switch { align-self: stretch; flex-direction: column; gap: 6px; border-radius: 14px; padding: 8px; margin-bottom: 0; }
+  .search-results > .m-switch .seg button svg { display: none; }
+  .search-results > .m-switch .seg button { white-space: nowrap; }
+}
+@media (max-width: 1023px) and (max-height: 700px) { .search-map { height: 220px; } }
+.g-route { stroke: var(--accent); stroke-width: 1.5; opacity: 0.5; transition: opacity 0.2s var(--ease), stroke 0.2s var(--ease), stroke-width 0.2s var(--ease); }
+.g-hop.is-preview .g-route { opacity: 1; }
+.g-hop.is-active .g-route { stroke: var(--bolt); stroke-width: 2.4; opacity: 1; }
+.g-glow { stroke: var(--bolt); stroke-width: 9; opacity: 0; filter: blur(5px); transition: opacity 0.25s var(--ease); }
+.g-hop.is-active .g-glow { opacity: 0.45; }
+.g-node { transition: opacity 0.2s var(--ease); }
+.g-under { fill: var(--bg); }
+.g-dot, .g-init, .g-label { transition: opacity 0.2s var(--ease); }
+.g-node.is-dim :is(.g-dot, .g-init, .g-label) { opacity: 0.5; }
+.g-pill-in { opacity: 0; transition: opacity 0.25s var(--ease); }
+.g-pill-in.is-on { opacity: 1; }
 .graph-empty { position: absolute; inset: 0; display: grid; place-items: center; }
 .g-edge { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: gDraw var(--t, 700ms) var(--ease) var(--d, 0ms) forwards; }
 .g-bg { stroke: rgba(255, 255, 255, 0.11); stroke-width: 1; }
-.g-alt { stroke: rgba(142, 164, 245, 0.36); stroke-width: 1.4; }
-.g-main { stroke: var(--accent-hi); stroke-width: 2.4; }
-.g-glow { stroke: var(--accent); stroke-width: 9; opacity: 0.4; filter: blur(5px); }
 @keyframes gDraw { to { stroke-dashoffset: 0; } }
-.g-pulse { fill: #fff; filter: drop-shadow(0 0 5px var(--accent)); pointer-events: none; }
+.g-pulse { fill: #fff; filter: drop-shadow(0 0 5px var(--bolt)); pointer-events: none; }
 .g-node { cursor: pointer; outline: none; }
 .g-pop { transform-box: fill-box; transform-origin: center; animation: gPop 0.55s var(--ease) var(--d, 0ms) both; }
 @keyframes gPop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
@@ -347,7 +376,6 @@ ul { list-style: none; }
 .g-pill { pointer-events: none; animation: fade 0.5s ease var(--d, 0ms) both; }
 .g-pill rect { fill: rgba(11, 14, 22, 0.94); stroke: rgba(142, 164, 245, 0.5); stroke-width: 1; }
 .g-pill text { fill: var(--accent-hi); font-size: 10.5px; font-weight: 560; }
-.route-card { border-top: 1px solid var(--line); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(5, 7, 13, 0.4); }
 .route-who { display: flex; align-items: center; gap: 12px; }
 .route-who > span { display: flex; flex-direction: column; min-width: 0; }
 .route-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14.5px; color: var(--text); }
@@ -357,14 +385,6 @@ ul { list-style: none; }
 .route-actions .btn { flex: 1 1 auto; }
 .result.is-sel { background: rgba(142, 164, 245, 0.08); border-radius: 12px; border-bottom-color: transparent; padding-left: 10px; padding-right: 10px; }
 .opp-ico { background: rgba(142, 164, 245, 0.14); color: var(--accent-hi); }
-.overlay { }
-@media (max-width: 820px) {
-  .search-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 10px 14px 0; gap: 12px; }
-  .search-graph { border-radius: 18px; }
-  .graph { flex: none; height: 296px; min-height: 0; }
-  .route-card { padding: 12px 14px 14px; gap: 8px; }
-}
-@media (max-width: 820px) and (max-height: 700px) { .graph { height: 232px; } }
 
 /* ---------- guided tour ---------- */
 .tour-intro { position: fixed; inset: 0; z-index: 160; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); text-align: center; background: radial-gradient(ellipse at 50% 28%, rgba(142, 164, 245, 0.15), transparent 60%), rgba(5, 7, 13, 0.96); backdrop-filter: blur(14px); animation: fade 0.35s both; overflow-y: auto; }
@@ -439,7 +459,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .cdial-label { font-size: clamp(19px, 5.4vw, 24px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; animation: labelIn 0.4s var(--ease) both; }
 @keyframes labelIn { from { opacity: 0; transform: translateY(6px) scale(0.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 .cdial-prompt { font-size: 14px; line-height: 1.4; color: var(--text-3); }
-.cdial:has(.cdial-input:focus-visible) .cdial-track { stroke: var(--accent); stroke-width: 3.5; }
+/* Keyboard focus shows as a ring around the node. Never recolour the track: a fully coloured ring reads as 100%. */
+.cdial-focus { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; pointer-events: none; transition: opacity 0.15s var(--ease); }
+.cdial:has(.cdial-input:focus-visible) .cdial-focus { opacity: 1; }
 
 .rater { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
 .rater-q { font-size: clamp(20px, 5.4vw, 24px); line-height: 1.25; font-weight: 620; letter-spacing: -0.02em; text-align: center; text-wrap: balance; max-width: 22ch; }
@@ -489,7 +511,6 @@ ol { margin: 0; padding: 0; list-style: none; }
 .why-list { margin: 0; padding: 10px 12px; list-style: none; background: var(--surface-2); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
 .why-list li { position: relative; padding-left: 14px; }
 .why-list li::before { content: ''; position: absolute; left: 2px; top: 0.62em; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
-@media (max-width: 820px) { .search-graph { max-height: 84dvh; overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { .cdial-label, .builder-card, .cdial:not(.is-touched) .cdial-node { animation: none; } }
 
 /* ---------- Karma economy: searching is free, activating costs karma ---------- */
@@ -507,6 +528,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 .cta-block { display: flex; flex-direction: column; gap: 8px; }
 .cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; flex-wrap: wrap; }
 .cta-dot { opacity: 0.45; }
+/* Button labels never wrap: the price stays on the label line and any funding note becomes a sub-label. */
+.cta-main { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cta-in { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.2; }
+.cta-sub { font-size: 12px; font-weight: 600; letter-spacing: 0.01em; color: var(--good); }
+.btn-primary .cta-sub { color: #1d6a43; }
+.btn:has(.cta-in) { padding-block: 6px; }
+.row:has(.cta-main) { flex-wrap: wrap; } /* two priced buttons stack rather than squeeze their labels */
 .price { display: inline-flex; align-items: center; gap: 5px; font-weight: 620; font-variant-numeric: tabular-nums; }
 .price s { display: inline-flex; align-items: center; gap: 4px; opacity: 0.55; text-decoration-thickness: 1.5px; }
 .price em { font-style: normal; font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; padding: 2px 8px; border-radius: 999px; color: var(--good); background: rgba(127, 214, 164, 0.14); }
@@ -674,38 +702,57 @@ html.mode-in #root { animation: modeIn 0.6s ease both; }
 .rel-name:disabled { cursor: default; }
 .rel-name:not(:disabled):hover { color: var(--accent-hi); text-decoration: underline; }
 .rel-arrow { color: var(--bolt); }
-.rel-strength { margin-left: auto; display: inline-flex; gap: 3px; }
-.rel-strength i { width: 14px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-.rel-strength i.on { background: var(--bolt); box-shadow: 0 0 6px var(--bolt-glow); }
 .rel p { margin: 6px 0 0; }
 .rel-meta { color: var(--text-3); }
 
 .pf-role { margin: 2px 0 0; color: var(--text-3); font-size: 13.5px; letter-spacing: 0.01em; }
 
-/* ───────── Enterprise: other routes ───────── */
-.alt-btn { appearance: none; align-self: flex-start; background: none; border: 0; color: var(--text-3); font: inherit; font-size: 13px; font-weight: 560; padding: 6px 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.alt-btn:hover { color: var(--text); }
-.alt-btn svg { transition: transform 0.25s ease; }
-.alt-btn[aria-expanded="true"] svg { transform: rotate(90deg); }
-.alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; animation: fadeUp 0.3s ease both; }
-.alt { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: stretch; transition: border-color 0.2s ease, background 0.2s ease; }
-.alt:hover, .alt:focus-within { border-color: rgba(61, 139, 255, 0.6); background: var(--surface-2); }
-.alt-main { appearance: none; flex: 1; min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 10px 6px 10px 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; border-radius: 14px; }
-.alt-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.alt-profiles { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 10px 6px 0; }
-.alt-profile { appearance: none; background: none; border: 0; font: inherit; font-size: 12.5px; font-weight: 560; color: var(--text-3); padding: 6px 8px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
-.alt-profile:hover, .alt-profile:focus-visible { color: #fff; background: rgba(61, 139, 255, 0.16); outline: none; }
+/* ───────── Route options: the recommendation and alternates, all visible (DESIGN.md §5) ───────── */
+.route-choose { display: flex; flex-direction: column; gap: 8px; }
+.ropts-title { margin: 4px 0 0; font-size: 13px; font-weight: 560; color: var(--text-2); }
+.ropts { display: flex; flex-direction: column; gap: 6px; }
+.ropt { appearance: none; font: inherit; color: inherit; text-align: left; width: 100%; min-height: 60px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'hops who price' 'hops why why'; align-items: center; gap: 2px 12px; padding: 10px 14px 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease); animation: fadeUp 0.4s var(--ease) both; }
+.ropt:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.ropt.is-on { border-color: rgba(61, 139, 255, 0.75); background: rgba(61, 139, 255, 0.08); }
+.ropt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ropt-hops { grid-area: hops; display: inline-flex; align-items: center; min-width: var(--hop-w, 0); }
+.ropt-hop { display: inline-flex; align-items: center; }
+.ropt-hops .avatar { border-color: var(--surface); }
+.ropt-line { width: 10px; height: 2px; background: var(--line-strong); flex: none; transition: background-color 0.15s var(--ease); }
+.ropt-end { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; transition: background-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+.ropt-end.is-target { background: transparent; box-shadow: inset 0 0 0 2px var(--text-3); }
+.ropt.is-on .ropt-line, .ropt.is-on .ropt-end { background: var(--bolt); }
+.ropt.is-on .ropt-end.is-target { background: transparent; box-shadow: inset 0 0 0 2px var(--bolt); }
+.ropt-body { display: contents; }
+.ropt-who { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.ropt-who strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ropt-rec { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-hi); background: rgba(142, 164, 245, 0.14); padding: 1px 8px; border-radius: 999px; }
+.ropt-why { grid-area: why; font-size: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ropt.is-on .ropt-why { color: var(--text-2); }
+.ropt-price { grid-area: price; justify-self: end; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.ropt-price .price em { display: none; } /* "Covered by" is said once, under the button */
+@media (prefers-reduced-motion: reduce) { .ropt { animation: none; } }
 .recalc { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 13px; color: #cfe0ff; background: rgba(61, 139, 255, 0.12); border: 1px solid rgba(61, 139, 255, 0.35); animation: fadeUp 0.4s ease both; }
 .comfort-bands { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 2px 0 4px; }
 .comfort-bands .chip.is-on { background: rgba(61, 139, 255, 0.2); border-color: rgba(61, 139, 255, 0.7); color: #fff; }
-.alt-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; font-weight: 600; }
-.alt-p { display: inline-flex; align-items: center; gap: 7px; }
-.alt-meta { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-2); }
-.alt-best { font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #cfe0ff; background: rgba(61, 139, 255, 0.18); padding: 2px 8px; border-radius: 999px; margin-left: auto; }
-.search-graph.is-fading .graph-svg { opacity: 0; transition: opacity 0.26s ease; }
 
-/* Enterprise: the route card can be taller (details, other routes, request), so the card scrolls and the map stays pinned. */
-.search-graph.is-ent { overflow-y: auto; max-height: calc(100dvh - 96px); overscroll-behavior: contain; }
-.search-graph.is-ent .graph { flex: none; height: clamp(190px, 34dvh, 300px); position: sticky; top: 0; z-index: 4; background: var(--surface); border-bottom: 1px solid var(--line); }
-.search-graph.is-ent .route-card { flex: none; }
-@media (max-width: 820px) { .search-graph.is-ent { max-height: 84dvh; } }
+/* ---------- touch targets (DESIGN.md §9) ----------
+   Small controls keep their look; an invisible pseudo-element extends each hit area to at least 44×44px. */
+@media (pointer: coarse), (max-width: 700px) {
+  :where(.tip-btn, .why-btn, .priv-link, .mini, .demo-btn, .link, .chip, .icon-btn, .rel-name, .btn.compact, .seg button, .mode-seg button, .karma-chip) { position: relative; }
+  :where(.tip-btn, .why-btn, .priv-link, .mini, .demo-btn, .link, .chip, .icon-btn, .rel-name, .btn.compact, .seg button, .mode-seg button, .karma-chip)::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+}
+
+/* ---------- floating demo chrome never covers content (DESIGN.md §5, §10) ----------
+   The demo pill and Demo button float at the bottom, so pages reserve room for them to scroll clear, plus room for
+   the tour offer while it shows. On phones the offer docks just above them, one line tall. */
+.proto { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+body:has(.welcome) .proto { padding-bottom: calc(148px + env(safe-area-inset-bottom)); }
+@media (max-width: 700px) {
+  body:has(.welcome) .proto { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+  .welcome { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 40px); padding: 8px 6px 8px 10px; border-radius: 16px; }
+  .welcome .fine { display: none; }
+  .welcome-ico { width: 32px; height: 32px; border-radius: 10px; }
+}

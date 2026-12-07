@@ -8,7 +8,7 @@ import { firstName, pipeLabel } from './NetworkGraph';
 const key = (a: string, b: string) => ENT_RELATIONSHIPS[`${a}|${b}`] ?? ENT_RELATIONSHIPS[`${b}|${a}`];
 const STRENGTH = ['', 'Light tie', 'Acquainted', 'Good working tie', 'Strong tie', 'Very strong tie'];
 
-/** How each pair on a found route knows each other, and how strong the tie is. Enterprise demo only. */
+/** How each pair on the active route knows each other, in words. Never a strength number or dots (DESIGN.md §7). */
 export function Relationships({ path, onPerson }: { path: string[]; onPerson: (id: string) => void }) {
   return (
     <ol className="rels" aria-label="How you are connected">
@@ -28,9 +28,6 @@ export function Relationships({ path, onPerson }: { path: string[]; onPerson: (i
               <button className="rel-name" onClick={() => i < path.length - 2 && onPerson(b)} disabled={i === path.length - 2}>
                 <Avatar person={B} size={24} />{firstName(B.name)}
               </button>
-              <span className="rel-strength" role="img" aria-label={`Connection strength ${strength} of 5`}>
-                {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= strength ? 'on' : ''} />)}
-              </span>
             </div>
             <p className="fine">{info?.how ?? `Connected through ${shared || 'your network'}.`}</p>
             <p className="rel-meta fine">{STRENGTH[strength] ?? BOND_LABEL[strength]}{shared ? ` · ${shared}` : ''}</p>
