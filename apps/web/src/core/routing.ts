@@ -166,12 +166,21 @@ export function sharedShare(a: ScoredRoute, b: ScoredRoute): number {
 /** Maps-style alternates: each must differ in its first intermediary, or share at most half its nodes. */
 export function selectDiverse(sorted: ScoredRoute[], limit: number, cfg: RoutingConfig): ScoredRoute[] {
   const picked: ScoredRoute[] = [];
+  const firsts = new Set<string>();
+  // Pass 1: the best route through each distinct first intermediary (the person you would actually ask).
   for (const c of sorted) {
     if (picked.length >= limit) break;
-    const ok = picked.every((a) => a.intermediaries[0] !== c.intermediaries[0] || sharedShare(a, c) <= cfg.diversity_max_shared);
-    if (ok) picked.push(c);
+    if (firsts.has(c.intermediaries[0])) continue;
+    firsts.add(c.intermediaries[0]);
+    picked.push(c);
   }
-  return picked;
+  // Pass 2: fill with routes that share a first intermediary but at most half their nodes.
+  for (const c of sorted) {
+    if (picked.length >= limit) break;
+    if (picked.includes(c)) continue;
+    if (picked.every((a) => a.intermediaries[0] !== c.intermediaries[0] || sharedShare(a, c) <= cfg.diversity_max_shared)) picked.push(c);
+  }
+  return picked.sort(compareRoutes);
 }
 
 export function findRoutes(input: RoutingInput, cfg: RoutingConfig, limit = 5): ScoredRoute[] {
